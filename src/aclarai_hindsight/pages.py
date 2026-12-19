@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from hashlib import sha256
 
-from aclarai_contracts import Hold, Page
+from aclarai_contracts import Hold, Page, Status
 
 from .native import Unverified, check, tags
 from .transport import segment
@@ -20,17 +20,29 @@ def _when(text):
     return dt
 
 
-def _tree(nodes):
+def _tree(provider):
+    response = provider._get("pages/tree", detail="metadata", **provider._filters())
+    bank = provider.scope.workspace
+    check(response.get("bank_id", bank) == bank, "unexpected tree bank", Status.DENIED)
+    nodes = response["roots"]
     seen = set()
     pages = {}
 
     def visit(rows, parent=None):
         check(isinstance(rows, list), "partial Page tree")
         for row in rows:
+            check(
+                row.get("bank_id", bank) == bank, "unexpected tree bank", Status.DENIED
+            )
             uid = segment(row["id"])
             check(uid not in seen and row["parent_id"] == parent, "invalid Page tree")
             seen.add(uid)
             if row["kind"] == "page":
+                check(
+                    "tags" not in row or set(provider.scope.tags).issubset(tags(row)),
+                    "unexpected Page scope",
+                    Status.DENIED,
+                )
                 model = segment(row["mental_model_id"])
                 check(model not in pages, "duplicate backing model")
                 pages[model] = row
@@ -218,9 +230,7 @@ def _page(provider, node, listed, ops, items):
 
 
 def validated_pages(provider, items, holds):
-    tree = _tree(
-        provider._get("pages/tree", detail="metadata", **provider._filters())["roots"]
-    )
+    tree = _tree(provider)
     models = provider._list(
         "mental-models", detail="metadata", **provider._filters("all")
     )

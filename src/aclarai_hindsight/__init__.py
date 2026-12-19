@@ -114,15 +114,13 @@ class HindsightProvider:
                     "scope denied",
                     Status.DENIED,
                 )
-            return ()
+            return page
 
         def pages():
             from .pages import _REFRESH, _tree
 
-            tree = _tree(
-                self._get("pages/tree", detail="metadata", **self._filters())["roots"]
-            )
-            sample("mental-models", detail="metadata", **self._filters("all"))
+            tree = _tree(self)
+            models = sample("mental-models", detail="metadata", **self._filters("all"))
             if tree:
                 self._read_page(
                     "operations",
@@ -131,11 +129,22 @@ class HindsightProvider:
                     limit=self._diagnostic_limit,
                     type=_REFRESH,
                 )
+            # One sample cannot prove the inventory. It can disprove it.
+            listed = {model["id"] for model in models["items"]}
+            check(
+                len(listed) == len(models["items"])
+                and len(set(tree) | listed) <= models["total"]
+                and all(
+                    model.get("is_page", model["id"] in tree) is (model["id"] in tree)
+                    for model in models["items"]
+                ),
+                "inconsistent Page inventory",
+            )
             return ()
 
         result = {
             "memories": _answer(
-                lambda: sample("memories/list", **self._filters())
+                lambda: sample("memories/list", **self._filters())["items"]
             ).status
         }
         if result["memories"] == Status.COMPLETE:

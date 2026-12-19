@@ -120,6 +120,42 @@ def test_stock_page_probe_checks_refresh_read_authority(monkeypatch):
     }
 
 
+@pytest.mark.parametrize(
+    ("envelope", "node", "expected"),
+    [
+        ({"bank_id": "other"}, {}, Status.DENIED),
+        ({}, {"bank_id": "other"}, Status.DENIED),
+        ({}, {"tags": ["other"]}, Status.DENIED),
+        ({}, {}, Status.INCOMPLETE),
+    ],
+)
+def test_contradictory_page_scope_and_absent_backing_model(
+    monkeypatch, envelope, node, expected
+):
+    provider = reader()
+
+    def read(path, **params):
+        if path == "pages/tree":
+            page = {
+                "id": "page",
+                "parent_id": None,
+                "kind": "page",
+                "mental_model_id": "m",
+                "children": [],
+                "tags": ["test"],
+                **node,
+            }
+            return {"roots": [page], **envelope}
+        key = "operations" if path == "operations" else "items"
+        return {key: [], "offset": 0, "limit": 1, "total": 0}
+
+    monkeypatch.setattr(provider, "_get", read)
+    assert provider.check_connection() == {
+        "memories": Status.COMPLETE,
+        "pages": expected,
+    }
+
+
 def test_fixed_limit_reader_probes_each_enabled_list_once(monkeypatch):
     provider = reader(diagnostic_limit=100)
     seen = []
