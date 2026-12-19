@@ -1,5 +1,6 @@
 # Generated from the coordinated release templates in robbiemu/aclarai.
 name: Distribution
+run-name: ${{ inputs.destination || 'verify' }} · ${{ inputs.package || github.event.repository.name }} · ${{ github.ref_name }} · ${{ inputs.approved_checksums || github.sha }}
 
 on:
   pull_request:
@@ -14,6 +15,7 @@ on:
         default: verify
         options: [verify, testpypi, pypi, github]
       package:
+        required: true
         type: choice
         description: Select one registry project. GitHub gets the whole repository release.
         options: [aclarai-hindsight, aclarai-hindsight-server]
@@ -56,7 +58,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: robbiemu/aclarai-contracts
-          ref: c77a199bd54f7996d18fa45df9e995b0e40c4f27
+          ref: e477c9e232e30499460f80d9aa61bd8ac0b008fc
           path: inputs/aclarai-contracts
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
@@ -110,7 +112,7 @@ jobs:
           retention-days: 7
 
   approve-inputs:
-    name: Match the explicitly approved tag and bytes
+    name: Verify ${{ inputs.package }} for ${{ inputs.destination }} against approved tag and bytes
     needs: verify
     if: github.event_name == 'workflow_dispatch' && inputs.destination != 'verify'
     runs-on: ubuntu-24.04
@@ -139,7 +141,7 @@ jobs:
 
 # Isolated upload jobs never check out or execute release sources.
   testpypi:
-    name: Publish a single project to testpypi
+    name: Publish ${{ inputs.package }} to testpypi
     needs: approve-inputs
     if: inputs.destination == 'testpypi'
     runs-on: ubuntu-24.04
@@ -172,7 +174,7 @@ jobs:
 
 # Isolated upload jobs never check out or execute release sources.
   pypi:
-    name: Publish a single project to pypi
+    name: Publish ${{ inputs.package }} to pypi
     needs: approve-inputs
     if: inputs.destination == 'pypi'
     runs-on: ubuntu-24.04
@@ -242,6 +244,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          current="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)"
+          test "$current" = "$GITHUB_SHA"
           gh release create "$GITHUB_REF_NAME" payload/* --repo "$GITHUB_REPOSITORY" \
             --verify-tag --prerelease --title "aclarai-hindsight $GITHUB_REF_NAME beta" \
             --notes-file payload/RELEASE.md
