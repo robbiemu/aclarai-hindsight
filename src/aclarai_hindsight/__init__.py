@@ -17,7 +17,7 @@ from aclarai_contracts import (
 )
 
 from .journal import EvidenceJournal as EvidenceJournal
-from .native import Unverified, check, digest, evidence, lineage, pin
+from .native import Unverified, check, digest, evidence, lineage, pin, tags
 from .transport import Transport, segment
 
 API_VERSION = 1
@@ -50,6 +50,7 @@ class HindsightProvider:
         base_url: str,
         token_file: str,
         batch_size: int = 100,
+        diagnostic_limit: int = 1,
         extension: bool = False,
         pages: bool = True,
         timeout: float = 10.0,
@@ -61,6 +62,9 @@ class HindsightProvider:
         )
         if not 1 <= batch_size <= 1000:
             raise ValueError("batch_size must be between 1 and 1000")
+        if type(diagnostic_limit) is not int or not 1 <= diagnostic_limit <= 100:
+            raise ValueError("diagnostic_limit must be between 1 and 100")
+        self._diagnostic_limit = diagnostic_limit
         self._batch = batch_size
         self._extension = extension
         if any(type(flag) is not bool for flag in (pages, extension, recall)):
@@ -74,28 +78,84 @@ class HindsightProvider:
     def _filters(self, mode="all_strict"):
         return {"tags": self.scope.tags, "tags_match": mode} if self.scope.tags else {}
 
+    def _read_page(self, path, *, key, offset, limit, **params):
+        page = self._get(path, limit=limit, offset=offset, **params)
+        check(
+            page.get("bank_id", self.scope.workspace) == self.scope.workspace,
+            "unexpected bank",
+            Status.DENIED,
+        )
+        total = page["total"]
+        check(
+            type(total) is int
+            and total >= offset
+            and type(page["offset"]) is int
+            and page["offset"] == offset
+            and type(page["limit"]) is int
+            and page["limit"] == limit
+            and isinstance(page[key], list)
+            and len(page[key]) == min(total - offset, limit),
+            "partial inventory",
+        )
+        return page
+
+    def check_connection(self) -> dict[str, Status]:
+        """Probe enabled reads using at most one bounded response per list."""
+
+        def sample(path, **params):
+            page = self._read_page(
+                path, key="items", limit=self._diagnostic_limit, offset=0, **params
+            )
+            for item in page["items"]:
+                segment(item["id"])
+                check(
+                    item.get("bank_id", self.scope.workspace) == self.scope.workspace
+                    and set(self.scope.tags).issubset(tags(item)),
+                    "scope denied",
+                    Status.DENIED,
+                )
+            return ()
+
+        def pages():
+            from .pages import _REFRESH, _tree
+
+            tree = _tree(
+                self._get("pages/tree", detail="metadata", **self._filters())["roots"]
+            )
+            sample("mental-models", detail="metadata", **self._filters("all"))
+            if tree:
+                self._read_page(
+                    "operations",
+                    key="operations",
+                    offset=0,
+                    limit=self._diagnostic_limit,
+                    type=_REFRESH,
+                )
+            return ()
+
+        result = {
+            "memories": _answer(
+                lambda: sample("memories/list", **self._filters())
+            ).status
+        }
+        if result["memories"] == Status.COMPLETE:
+            if self._pages:
+                result["pages"] = _answer(pages).status
+            if self._extension:
+                # A read-only extension query with a fixed, non-private target.
+                result["relationships"] = self.related_to("aclarai-diagnostic").status
+        return result
+
     def _list(self, path, *, key="items", **params):
         result = {}
         total = None
         limit = min(self._batch, 100) if key == "operations" else self._batch
         while total is None or len(result) < total:
-            page = self._get(path, limit=limit, offset=len(result), **params)
-            check(
-                page.get("bank_id", self.scope.workspace) == self.scope.workspace,
-                "unexpected bank",
+            page = self._read_page(
+                path, key=key, limit=limit, offset=len(result), **params
             )
-            if total is None:
-                total = page["total"]
-            check(
-                type(total) is int
-                and total >= 0
-                and page["total"] == total
-                and page["offset"] == len(result)
-                and page["limit"] == limit
-                and isinstance(page[key], list)
-                and len(page[key]) == min(total - len(result), limit),
-                "partial inventory",
-            )
+            check(total is None or total == page["total"], "partial inventory")
+            total = page["total"]
             for row in page[key]:
                 unit = segment(row["id"])
                 check(unit not in result, "duplicate inventory row")
