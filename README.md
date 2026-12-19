@@ -1,6 +1,6 @@
 # aclarai-hindsight
 
-Version 1.0.0 provides a read-only Python 3.11+ client and a separately installed Hindsight 1.3.1 server extension for reviewed relationships. A workspace selects one authority. This package never copies a bank into a graph, ingests notes, replays conversations or refreshes Pages.
+The 1.1.0 read-only Python 3.11+ client includes evidence history. The separately installed server extension for reviewed relationships still targets Hindsight 1.3.1. A workspace selects one authority. This package never copies a bank into a graph, ingests notes, replays conversations or refreshes Pages.
 
 ## Client
 
@@ -29,6 +29,18 @@ A scan is one pass over current memory units, including facts without a Page. Th
 With `pages=True` (default), `pages/tree` and the independent `mental-models` listing must agree. The client checks `pages/{id}`, the full backing model, its history, paginated refresh operations and the matching operation detail. It requires successful, current grounding with original text and context for each citation. Only explicit `type:synthesis`, `type:topic`, `type:subject` and `type:concept` Pages are eligible. Ambiguous refreshes, unverifiable citations, other purposes and placeholders become holds. Stock revisions are SHA-256 over the body. Hindsight 1.3.1 denies operation listings to tag-restricted principals. Use a dedicated authorized scope with those reads supported, or choose `pages=False` for a facts-only workspace.
 
 Candidate matching stays local by default. `recall=True` opts a trusted bank-side caller into native Recall for an existing authorized unit ID or exact fact text. The transmitted query is the resolved native text. Keep this off for private note comparisons. Relationship questions return UNSUPPORTED unless `extension=True`. A COMPLETE answer with zero items is distinct from STALE, INCOMPLETE, DENIED and FAILED. The host must re-resolve evidence before applying any edit.
+
+## Evidence continuity
+
+The optional `EvidenceJournal` implements the contracts 1.1 `Continuity` interface. It runs locally, with immutable storage supplied by the workspace. It requires no server extension or write grant. Each document has its own chain of fact snapshots within a single authorized scope. The first scan starts a history from currently visible evidence. Older revisions already absent from Hindsight cannot be reconstructed.
+
+* A live `Ref` still addresses exactly one native unit and revision. A logical ID is a workspace handle for looking up that evidence. Historical mappings never authorize reading, redirecting a citation or applying an edit.
+* A changed native UUID starts a distinct ID by default. A unique text match may be proposed for review. Duplicates, changed context and ambiguous groups cannot transfer identity automatically. A significant correction to a surviving UUID also gets a distinct ID.
+* A provider with independently verified source occurrences may implement `verified_occurrences(inventory) -> dict[Ref, str]` in Python. Each opaque value must bind a unique original occurrence to the exact revision after checking source provenance, scope, permissions and relevant dependencies. The journal hashes the value, checks uniqueness across both complete document revisions and compares all available support except native ID, revision and consolidation bookkeeping. **The stock 1.3.1 client has no such proof.** Never derive it from text, a chunk ID, user metadata or tags.
+* Reviewers can affirm an unchanged supporting occurrence after inspecting both revisions, or record a correction, merge, split or withdrawal. Proof conflicts block continuity. A target that has since changed is ineligible. Earlier proposals and decisions stay in the chain.
+* Full replacement of a verified document can justify rebuilding a synthesis even if no individual facts match. A partial withdrawal, an inventory hold or an applied edit citing the old units still prevents automatic replacement.
+
+Use the workspace's `lineage` and `relate` commands for local inspection and review. Keep its private history alongside the matching progress checkpoint. Logical IDs are scoped to that history. A fresh backfill can reproduce current published evidence but cannot reproduce earlier decisions from the current inventory alone.
 
 ## Optional server package
 
