@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "aclarai-hindsight"
+version = "0.2.0"
+description = "Read-only Hindsight client and evidence continuity journal for aclarai."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "LGPL-3.0-only"
+license-files = ["LICENSE", "COPYING", "NOTICE"]
+authors = [{name = "aclarai contributors"}]
+keywords = ["aclarai", "knowledge-management", "evidence"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Programming Language :: Python :: 3 :: Only",
+    "Operating System :: POSIX",
+    "Operating System :: MacOS",
+    "Topic :: Text Processing",
+]
+dependencies = ["aclarai-contracts==0.2.0"]
+
+[project.urls]
+Homepage = "https://github.com/robbiemu/aclarai"
+Source = "https://github.com/robbiemu/aclarai-hindsight"
+Issues = "https://github.com/robbiemu/aclarai-hindsight/issues"
+Changelog = "https://github.com/robbiemu/aclarai-hindsight/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aclarai_hindsight"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src/aclarai_hindsight", "/tests", "/README.md", "/CHANGELOG.md", "/LICENSE", "/COPYING", "/NOTICE", "/pyproject.toml"]
+exclude = ["**/__pycache__", "*.pyc", "**/.DS_Store"]
