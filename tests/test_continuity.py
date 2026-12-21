@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import pytest
 from aclarai_contracts import Hold, Inventory, Scope, to_dict
+
 from aclarai_hindsight.continuity import can_supersede, classify, equivalent
 from aclarai_hindsight.native import evidence
 

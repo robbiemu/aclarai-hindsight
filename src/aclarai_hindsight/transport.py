@@ -127,8 +127,13 @@ class Transport:
                     if response.status != 429
                     else "service throttled",
                 )
-            raw = response.read(MAX_REPLY + 1)
-            check(len(raw) <= MAX_REPLY, "response exceeded bound")
+            limit = MAX_REPLY
+            if extension and path in ("screening_inventory", "screened_facts"):
+                from .screening import MAX_RESPONSE
+
+                limit = MAX_RESPONSE
+            raw = response.read(limit + 1)
+            check(len(raw) <= limit, "response exceeded bound")
             if response.getheader("Content-Length"):
                 check(
                     len(raw) == int(response.getheader("Content-Length")),

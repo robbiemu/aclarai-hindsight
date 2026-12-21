@@ -58,7 +58,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: robbiemu/aclarai-contracts
-          ref: e477c9e232e30499460f80d9aa61bd8ac0b008fc
+          ref: ab1c707ee556f7b1d84ddfd8b98bef4af7a29806
           path: inputs/aclarai-contracts
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
@@ -82,7 +82,7 @@ jobs:
           python -m venv "$RUNNER_TEMP/installed"
           source "$RUNNER_TEMP/installed/bin/activate"
           python -I -m pip install --no-index --find-links wheels --require-hashes -r project/.github/release/test.txt
-          python -I -m pip install --no-index --find-links wheels 'aclarai-hindsight==0.2.0'
+          python -I -m pip install --no-index --find-links wheels 'aclarai-hindsight==0.5.0'
           python -I -m pip check
           cp -R project/tests "$RUNNER_TEMP/tests"
           cd "$RUNNER_TEMP"
@@ -129,7 +129,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = 'robbiemu/aclarai-hindsight'
-          test "$GITHUB_REF" = 'refs/tags/v0.2.0'
+          test "$GITHUB_REF" = 'refs/tags/v0.5.0'
           test "$GITHUB_SHA" = "$APPROVED_COMMIT"
           [[ "$APPROVED_CHECKSUMS" =~ ^[0-9a-f]{64}$ ]]
           cd payload
@@ -161,7 +161,7 @@ jobs:
           set -euo pipefail
           mkdir dist
           case "$PACKAGE" in
-            aclarai-hindsight) cp payload/aclarai_hindsight-0.2.0-py3-none-any.whl payload/aclarai_hindsight-0.2.0.tar.gz dist/ ;;
+            aclarai-hindsight) cp payload/aclarai_hindsight-0.5.0-py3-none-any.whl payload/aclarai_hindsight-0.5.0.tar.gz dist/ ;;
             *) exit 1 ;;
           esac
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
@@ -193,7 +193,7 @@ jobs:
           set -euo pipefail
           mkdir dist
           case "$PACKAGE" in
-            aclarai-hindsight) cp payload/aclarai_hindsight-0.2.0-py3-none-any.whl payload/aclarai_hindsight-0.2.0.tar.gz dist/ ;;
+            aclarai-hindsight) cp payload/aclarai_hindsight-0.5.0-py3-none-any.whl payload/aclarai_hindsight-0.5.0.tar.gz dist/ ;;
             *) exit 1 ;;
           esac
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
@@ -225,7 +225,7 @@ jobs:
           set -euo pipefail
           mkdir dist
           case "$PACKAGE" in
-            aclarai-hindsight-server) cp payload/aclarai_hindsight_server-0.2.0-py3-none-any.whl payload/aclarai_hindsight_server-0.2.0.tar.gz dist/ ;;
+            aclarai-hindsight-server) cp payload/aclarai_hindsight_server-0.5.0-py3-none-any.whl payload/aclarai_hindsight_server-0.5.0.tar.gz dist/ ;;
             *) exit 1 ;;
           esac
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
@@ -257,7 +257,7 @@ jobs:
           set -euo pipefail
           mkdir dist
           case "$PACKAGE" in
-            aclarai-hindsight-server) cp payload/aclarai_hindsight_server-0.2.0-py3-none-any.whl payload/aclarai_hindsight_server-0.2.0.tar.gz dist/ ;;
+            aclarai-hindsight-server) cp payload/aclarai_hindsight_server-0.5.0-py3-none-any.whl payload/aclarai_hindsight_server-0.5.0.tar.gz dist/ ;;
             *) exit 1 ;;
           esac
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3

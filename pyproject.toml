@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "aclarai-hindsight"
-version = "0.2.0"
-description = "Read-only Hindsight client and evidence continuity journal for aclarai."
+version = "0.5.0"
+description = "Read-only Hindsight client with evidence history and optional screened reads."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "LGPL-3.0-only"
@@ -19,7 +19,7 @@ classifiers = [
     "Operating System :: MacOS",
     "Topic :: Text Processing",
 ]
-dependencies = ["aclarai-contracts==0.2.0"]
+dependencies = ["aclarai-contracts==0.4.0"]
 
 [project.urls]
 Homepage = "https://github.com/robbiemu/aclarai"

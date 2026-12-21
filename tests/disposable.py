@@ -217,12 +217,50 @@ class Disposable:
 
 
 @contextmanager
-def disposable():
+def disposable(*, screening=False):
     from pg0 import Pg0
 
     with tempfile.TemporaryDirectory(prefix="hs-") as temp:
         root = Path(temp).resolve()
         instance = Disposable(root)
+        if screening:
+            from aclarai_hindsight.sources import fingerprint
+
+            policy = {
+                "schema": 1,
+                "bank": "research",
+                "projects": {"desk": ["trial"]},
+                "profiles": [
+                    {
+                        "machine": "desk",
+                        "profile": "default",
+                        "user": "tester",
+                        "import": "allowed",
+                    }
+                ],
+            }
+            instance.policy = fingerprint(policy)
+            instance.env.update(
+                HINDSIGHT_API_MEMORIES_EXTENSION="aclarai_hindsight_server:ScreeningStore",
+                HINDSIGHT_API_HTTP_EXTENSION="aclarai_hindsight_server:Screening",
+                HINDSIGHT_API_HTTP_POLICY=str(root / "policy.json"),
+                SCREEN=secrets.token_hex(24),
+            )
+            (root / "SCREEN").write_text(instance.env["SCREEN"])
+            (root / "policy.json").write_text(json.dumps(policy))
+            grants = [
+                {
+                    "bank": "research",
+                    "schema": "public",
+                    "policy_sha256": instance.policy,
+                    "read": "screened",
+                    "sha256": hashlib.sha256(instance.env[role].encode()).hexdigest(),
+                }
+                for role in ("SCREEN", "NARROW", "READ")
+            ]
+            (root / "grants.json").write_text(json.dumps(grants))
+            for name in ("policy.json", "SCREEN", "grants.json"):
+                (root / name).chmod(0o600)
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]

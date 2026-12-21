@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import uvicorn
-from aclarai_hindsight_server import BankTables
+from aclarai_hindsight_server import BankTables, ScreeningContext
 from hindsight_api import MemoryEngine
 from hindsight_api.admin.cli import _run_backup, _run_migration, _run_restore
 from hindsight_api.api.http import create_app
@@ -31,6 +31,16 @@ class SyntheticTenant(BankTables, TenantExtension):
         return [Tenant("public")]
 
     async def authenticate(self, context):
+        if "SCREEN" in os.environ and context.api_key == os.environ["SCREEN"]:
+            if not isinstance(context, ScreeningContext):
+                raise AuthenticationError("screening only")
+            context.screening_only = True
+            return TenantContext("public")
+        if (
+            isinstance(context, ScreeningContext)
+            and context.api_key == os.environ["NARROW"]
+        ):
+            context.screening_only = True
         if context.api_key not in {
             os.environ[key] for key in ("READ", "WRITE", "NARROW", "OWNER")
         }:

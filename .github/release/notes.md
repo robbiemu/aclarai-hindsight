@@ -1,5 +1,17 @@
 # aclarai-hindsight changelog
 
+## 0.5.0 · Screened incremental reads
+
+- Add a separate metadata-first reader for an approved historical campaign. Check enrollment, supporting records, receipt outcomes and source identity before accepting a revision. Persist exclusions across interrupted scans.
+- Use the matching administrator extension for screened reads. Ordinary readers can use the host's maintained vault folder without that extension.
+- Keep ordinary citations, evidence history and reviewed relationship operations compatible. Pin contracts 0.4.0 and keep the administrator package on Hindsight API slim 1.3.1.
+
+## 0.4.0 · Explicit reader installation
+
+- Install `aclarai[hindsight]` for an existing bank. New reader workspaces require `init --backend hindsight`. Keep earlier explicit profiles and their original paths.
+- Coordinate the reader and the separate administrator extension with contracts 0.4.0. Preserve scope checks, evidence history, Page validation and existing relationship semantics.
+- Keep the extension on Hindsight API slim 1.3.1. No client installation activates a service or migrates a database.
+
 ## 0.2.0 · Coordinated beta
 
 - Added a reader for scoped facts, observations and validated Pages, plus read-only diagnostic probes.

@@ -16,7 +16,7 @@ from aclarai_contracts import (
     to_dict,
 )
 
-from .continuity import can_supersede, classify, equivalent
+from .continuity import can_supersede, classify, equivalent, screened_replacement
 from .native import digest
 
 
@@ -55,12 +55,19 @@ class EvidenceJournal:
     """Hindsight policy and mappings with host-supplied private blob storage."""
 
     can_supersede = staticmethod(can_supersede)
+    screened_replacement = staticmethod(screened_replacement)
 
     def __init__(self, scope, read, write):
         if scope.provider != "hindsight":
             raise ValueError("wrong evidence authority")
         self.scope = scope
         self.read, self.write = read, write
+
+    def screening_coverage(self, policy_sha256, previous, persist):
+        """Digest-only denial history. Never advance evidence or grant a read."""
+        from .coverage import Coverage
+
+        return Coverage(self.scope, policy_sha256, previous, persist)
 
     def _load(self, source, head):
         record = self.read(head)
