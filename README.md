@@ -17,7 +17,7 @@ aclarai init --backend hindsight --non-interactive --bank synthetic-study \
 aclarai doctor --offline --require hindsight
 ```
 
-The offline check leaves reader readiness false. Once authorized, run `aclarai doctor`, `aclarai preview` and `aclarai backfill --batch 10 --cycles 1`. Inspect `aclarai status` and the generated notes in `.aclarai/scratch/Aclarai Generated/` before continuing. With proposals disabled, `aclarai review` normally returns an empty list. The ordinary `follow` command maintains scratch.
+The offline check leaves reader readiness false. Once authorized, run `aclarai doctor`, `aclarai preview` and `aclarai backfill --batch 10 --cycles 1`. Inspect `aclarai status`. One pass can leave work pending. Check any holds and use `aclarai resume --batch 10 --cycles 1` to continue in small steps. After a complete, settled scan with evidence, open `.aclarai/scratch/Aclarai Generated/` in this new workspace. With proposals disabled, `aclarai review` normally returns an empty list. The ordinary `follow` command maintains scratch.
 
 For a collection that changes with the bank, use the [client sync guide](https://github.com/robbiemu/aclarai/blob/main/components/README.md#keep-a-hindsight-folder-current). Preview with `aclarai sync --vault "$VAULT"` and inspect the proposed folder in private state. Approval covers future refreshes of this source in this destination. An approved `sync --run --follow` keeps the collection current while the command runs. Keep personal notes outside `Aclarai Updates/`. For a fixed snapshot use the separate one-time delivery commands.
 
