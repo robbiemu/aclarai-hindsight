@@ -4,7 +4,7 @@ Use this optional reader to turn a bank you already maintain into linked Markdow
 
 ## Set up a reader
 
-Use standard CPython 3.11–3.14 on macOS or Linux. From a fresh virtual environment in the verified 0.4.0 kit, install the Hindsight profile. The example initializes a separate workspace for reviewed delivery of facts and observations without stock Pages. Substitute the bank, tags and physical file paths approved by your administrator before connecting.
+Use standard CPython 3.11–3.14 on macOS or Linux. From a fresh virtual environment in the verified 0.5.0 kit, install the Hindsight profile. The example initializes a separate workspace for reviewed delivery of facts and observations without stock Pages. Substitute the bank, tags and physical file paths approved by your administrator before connecting.
 
 ```sh
 python -m pip install --no-index --find-links ./wheels --only-binary=:all: --require-hashes -r requirements/hindsight.txt
@@ -17,13 +17,15 @@ aclarai init --backend hindsight --non-interactive --bank synthetic-study \
 aclarai doctor --offline --require hindsight
 ```
 
-The offline check leaves reader readiness false. Once authorized, run `aclarai doctor`, `aclarai preview` and `aclarai backfill --batch 10 --cycles 1`. Inspect `aclarai status` and the generated notes in `.aclarai/scratch/Aclarai Generated/` before continuing. With proposals disabled, `aclarai review` normally returns an empty list. See the [client guide](https://github.com/robbiemu/aclarai) for full scans, holds and one-time delivery. Follow mode updates scratch only.
+The offline check leaves reader readiness false. Once authorized, run `aclarai doctor`, `aclarai preview` and `aclarai backfill --batch 10 --cycles 1`. Inspect `aclarai status` and the generated notes in `.aclarai/scratch/Aclarai Generated/` before continuing. With proposals disabled, `aclarai review` normally returns an empty list. The ordinary `follow` command maintains scratch.
+
+For a collection that changes with the bank, use the [client sync guide](https://github.com/robbiemu/aclarai/blob/main/components/README.md#keep-a-hindsight-folder-current). Preview with `aclarai sync --vault "$VAULT"` and inspect the proposed folder in private state. Approval covers future refreshes of this source in this destination. An approved `sync --run --follow` keeps the collection current while the command runs. Keep personal notes outside `Aclarai Updates/`. For a fixed snapshot use the separate one-time delivery commands.
 
 For an existing Hindsight workspace, retain the original profile, scratch path, state and journals. Install the matching reader extra in a fresh environment and skip initialization. The client never copies a bank into a graph, ingests notes, replays conversations or refreshes Pages.
 
 ## Library and access policy
 
-For library use alone, install `aclarai-hindsight==0.4.0` from the kit's wheel directory. Its only runtime dependency is `aclarai-contracts==0.4.0`. The following example reads an existing bank when given authorized paths. It enables Page verification by default.
+For library use alone, install `aclarai-hindsight==0.5.0` from the kit's wheel directory. Its only runtime dependency is `aclarai-contracts==0.4.0`. The following example reads an existing bank when given authorized paths. It enables Page verification by default.
 
 ```python
 from aclarai_contracts import Scope
@@ -51,6 +53,22 @@ With `pages=True` (default), `pages/tree` and the independent `mental-models` li
 
 Candidate matching stays local by default. `recall=True` opts a trusted bank-side caller into native Recall for an existing authorized unit ID or exact fact text. The transmitted query is the resolved native text. Keep this off for private note comparisons. Relationship questions return UNSUPPORTED unless `extension=True`. A COMPLETE answer with zero items is distinct from STALE, INCOMPLETE, DENIED and FAILED. The host must re-resolve evidence before applying any edit.
 
+## Screened incremental reads
+
+Use the separate `aclarai incremental` profile with the matching 0.5.0 [server package](https://github.com/robbiemu/aclarai-hindsight/blob/main/server/README.md#screened-reads). This capability requires a private endpoint, a dedicated screened identity, one bank and a pinned enrollment policy. The ordinary reader, optional relationship writer and built-in Page checks retain their existing behavior. This profile disables Pages, Recall and relationship access. It has no database driver, stock API fallback or write route.
+
+The host calls `HindsightProvider.screened(policy_sha256, journal, previous, persist)` with an untagged scope, `pages=False` and a matching `EvidenceJournal`. Each pass uses two bank-relative POST operations under `/ext/aclarai/v1/banks/{bank}`. Both require the exact serialized authority and policy digest.
+
+1. `screening_inventory` returns a snapshot token, completeness, opaque identities, part positions and totals, receipt and association digests, outcomes, consolidation decisions, observation markers and counts. Source enrollment, privacy markings, failed writes, incomplete turns, empty siblings and malformed metadata can all prevent access before any fact text is selected.
+2. The journal records exclusions before requesting text. The callback must durably and atomically replace the prior coverage or raise. This includes observed attempts for excluded and temporarily absent documents. Disappearance or replacement of a parent or child blocks recovery even with unchanged totals. Only an intact set of currently verified results and a fresh eligibility decision can permit a previously asynchronous document. An ordinary session without observed receipts is counted separately. A wrapped Codex part requires an exact successful pair.
+3. `screened_facts` accepts the token and a list of permitted opaque document IDs. The server repeats the metadata checks inside the text transaction and rejects stale or partial selections. Only eligible direct facts are requested. The server checks their text and context before returning them. Observations contribute immediate original references only. A missing leaf drops the group. The client rechecks native revisions and resolves citations from this exact snapshot.
+
+Historical and wrapped Codex documents require matching turn, part, attribution, status and content. Earlier delivered answers have a separate part sequence and can veto an overlapping live exchange. Duplicate native backfill ordinals remain disputed across restarts. Equivalent storage copies can preserve a frozen campaign decision. They never redirect a staged citation or prove an occurrence for the ordinary history journal. The isolated `campaign.py` module reconstructs the historical digest locally and has no submission path.
+
+The client keeps a private record of earlier exclusions and the host owns the checkpoint and immutable review bundles. Treat both as private. Every pass rechecks eligibility and direct support. A missing or refused route leaves the read incomplete. See the [host workflow](https://github.com/robbiemu/aclarai/blob/main/components/README.md#screened-incremental-handoff) for limits, recovery and aggregate status.
+
+With the screened profile, `incremental --mode track` only records changes. `incremental --mode drafts` also stages private files. With a separate preview and approval, `sync --screened` builds the maintained view from eligible staged revisions. A frozen historical match can support a new comparison. Its original delivery stays untouched. Keep the profile, locator files and complete checkpoint private.
+
 ## Evidence continuity
 
 The optional `EvidenceJournal` implements the contracts v1 `Continuity` interface. It runs locally, with immutable storage supplied by the workspace. It requires no server extension or write grant. Each document has its own chain of fact snapshots within a single authorized scope. The first scan starts a history from currently visible evidence. Older revisions already absent from Hindsight cannot be reconstructed.
@@ -65,7 +83,7 @@ Use the workspace's `lineage` and `relate` commands for local inspection and rev
 
 ## Optional server package
 
-The [administrator guide](https://github.com/robbiemu/aclarai-hindsight/tree/main/server) covers the independent `aclarai-hindsight-server` distribution for Hindsight API slim 1.3.1 with PostgreSQL. Only the server owner manages grants, migrations and rollback. No client profile includes it. It adds reviewed relationships, which require explicit opt-in. Reading facts and maintaining local history need no extension.
+The [administrator guide](https://github.com/robbiemu/aclarai-hindsight/tree/main/server) covers the independent `aclarai-hindsight-server` distribution for Hindsight API slim 1.3.1 with PostgreSQL. Only the server owner manages grants, migrations and rollback. No client profile includes it. It offers separate opt-in routes for reviewed relationships and screened reads. Ordinary fact reads and local evidence history need no extension.
 
 ## Verification for contributors
 
@@ -80,10 +98,10 @@ python3.12 -m venv "$work/client"
 python3.12 -m venv "$work/server"
 "$work/server/bin/python" -m pip install . './server[test]'
 cd "$work"
-HOME="$work" TMPDIR="$work" "$work/client/bin/python" -m pytest -q "$root/tests/test_client.py"
+HOME="$work" TMPDIR="$work" "$work/client/bin/python" -m pytest -q "$root/tests/test_client.py" "$root/tests/test_continuity.py" "$root/tests/test_screening.py"
 HOME="$work" TMPDIR="$work" ACLARAI_TEST_DISPOSABLE=1 \
   PYTHONPATH="$HOST_TESTS" \
-  "$work/server/bin/python" -m pytest -q "$root/tests/test_disposable.py"
+  "$work/server/bin/python" -m pytest -q "$root/tests/test_disposable.py" "$root/server/tests/test_routes.py"
 ```
 
 The test creates fresh loopback listeners and a temporary pg0 PostgreSQL cluster. It seeds synthetic native rows, uses in-process test embeddings and mock inference, and exercises Hindsight's HTTP API, migrations, admin backup, restore and bank deletion. It does not demonstrate live service attachment or model quality. No externally supplied database, server, vault or API key is used.

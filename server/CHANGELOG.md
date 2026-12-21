@@ -1,5 +1,10 @@
 # aclarai-hindsight-server changelog
 
+## 0.5.0 · Optional screening routes
+
+- Offer a separate, read-only projection for a dedicated screened identity. Verify the policy, grants and complete selection before returning eligible facts.
+- Retain the existing relationship extension. Pin the 0.5.0 reader, 0.4.0 contracts and Hindsight API slim 1.3.1. Enabling screening requires a separate deployment decision.
+
 ## 0.4.0 · Administrator package alignment
 
 - Pin the 0.4.0 reader and contracts. Keep Hindsight API slim 1.3.1, the existing authorization checks and schema. No automatic installation or activation.

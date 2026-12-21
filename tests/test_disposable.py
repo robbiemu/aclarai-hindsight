@@ -200,3 +200,146 @@ def test_completed_synthetic_rerun_has_independent_identity():
         assert p.proposed_tests("G").items == ()
         d.delete(original.ref.unit_id)
         assert p.derived_from("E2", "G").status == Status.INCOMPLETE
+
+
+def test_screened_postgres_inventory():
+    """Only the disposable 1.3.1 server and database created by this harness."""
+    import json
+    from uuid import UUID
+
+    from disposable import disposable
+
+    from aclarai_hindsight import EvidenceJournal
+    from aclarai_hindsight.native import Unverified
+    from aclarai_hindsight.sources import sha
+
+    with disposable(screening=True) as d:
+        scope = Scope("hindsight", "research")
+        config = d.config | {"token_file": str(d.root / "SCREEN")}
+        broker = HindsightProvider(scope, pages=False, **config)
+        journal = EvidenceJournal(scope, None, None)
+        state = {}
+
+        def reader():
+            return broker.screened(d.policy, journal, state, state.update)
+
+        def insert(n):
+            session = "run-" + str(n)
+            doc = "hermes-" + sha("desk/tester/default")[:32] + ":" + sha(session)
+            item = d.put(
+                doc,
+                "The pump ran smoothly in trial " + str(n) + ".",
+                tags=("trial", "machine:desk", "session:" + session, "bot:system.desk"),
+            )
+            d.sql(
+                "UPDATE memory_units SET consolidated_at=now() WHERE id=%s",
+                item.ref.unit_id,
+            )
+            return item
+
+        a, b = insert(1), insert(2)
+        d.put(
+            "test-group",
+            "Do not read the observation.",
+            sources=(a.ref.unit_id, b.ref.unit_id),
+        )
+
+        def append(index, status):
+            parent, child = [str(UUID(int=2 * index + i)) for i in (0, 1)]
+            meta = {
+                "document_id": a.ref.source_id,
+                "items_count": 1,
+                "unit_ids_count": 2,
+                "extraction_errors_count": 0,
+            }
+            for op, kind, values, flag in (
+                (
+                    parent,
+                    "batch_retain",
+                    dict(meta, is_parent=True, num_sub_batches=1),
+                    "completed",
+                ),
+                (
+                    child,
+                    "retain",
+                    dict(
+                        meta,
+                        parent_operation_id=parent,
+                        sub_batch_index=1,
+                        total_sub_batches=1,
+                    ),
+                    status,
+                ),
+            ):
+                d.sql(
+                    """INSERT INTO async_operations(operation_id,bank_id,operation_type,result_metadata,status)
+                        VALUES (%s,'research',%s,%s::jsonb,%s)""",
+                    op,
+                    kind,
+                    json.dumps(values),
+                    flag,
+                )
+            return parent, child
+
+        append(1, "completed")
+        # Tenant restrictions still apply even when an extension grant exists.
+        for role in ("NARROW", "READ", "WRITE"):
+            blocked = HindsightProvider(
+                scope, pages=False, **(config | {"token_file": str(d.root / role)})
+            )
+            assert (
+                not blocked.screened(d.policy, journal, {}, state.update)
+                .inventory()
+                .complete
+            )
+        assert not broker.inventory().complete
+        assert (
+            not broker.screened(sha("changed"), journal, {}, state.update)
+            .inventory()
+            .complete
+        )
+        before = reader().inventory()
+        assert before.complete and len(before.evidence) == 3 and not before.pages
+        old = reader()._read("screening_inventory")
+        assert "pump ran" not in json.dumps(old) and "run-1" not in json.dumps(old)
+        d.sql(
+            "UPDATE documents SET tags=array_append(tags,'#private') WHERE id=%s",
+            a.ref.source_id,
+        )
+        parent, child = append(2, "failed")
+        # The failed pair is visible only during the server-side recheck.
+        # Neither its text nor a new authorized selection may be returned.
+        before_receipts = dict(state["receipts"])
+        with pytest.raises(Unverified) as changed:
+            reader()._read(
+                "screened_facts", token=old["token"], documents=sorted(old["documents"])
+            )
+        assert changed.value.status == Status.STALE
+        assert state["receipts"] != before_receipts
+        d.sql(
+            "DELETE FROM async_operations WHERE operation_id IN (%s,%s)", parent, child
+        )
+        d.sql(
+            "UPDATE documents SET tags=array_remove(tags,'#private') WHERE id=%s",
+            a.ref.source_id,
+        )
+        assert [item.ref.unit_id for item in reader().inventory().evidence] == [
+            b.ref.unit_id
+        ]
+        append(2, "completed")
+        assert len(reader().inventory().evidence) == 3
+        d.sql(
+            "UPDATE memory_units SET metadata=%s::jsonb WHERE id=%s",
+            json.dumps({"source": {"private": "nested"}}),
+            a.ref.unit_id,
+        )
+        assert [item.ref.unit_id for item in reader().inventory().evidence] == [
+            b.ref.unit_id
+        ]
+        d.sql(
+            "UPDATE memory_units SET metadata='{}',text=repeat('a',12001) WHERE id=%s",
+            a.ref.unit_id,
+        )
+        assert [item.ref.unit_id for item in reader().inventory().evidence] == [
+            b.ref.unit_id
+        ]

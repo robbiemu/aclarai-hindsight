@@ -151,3 +151,26 @@ def classify(
         if before.ref not in paired and after.ref not in paired:
             result[before.ref, after.ref] = "candidate"
     return result
+
+
+def screened_replacement(proof, prior, aliases, confirmed, live_turns):
+    """Carry historical decisions, never a staged citation, across storage IDs.
+
+    The host supplies prior digest-only decisions. This comparison cannot
+    resolve a native fact identity for the ordinary evidence journal.
+    """
+    if proof.earlier and proof.turn in live_turns:
+        return "hold"
+    if "frozen" in aliases:
+        return "frozen"
+    if aliases & {"staged", "hold"}:
+        return "hold"
+    if "historical" in aliases:
+        return "historical"
+    if aliases:
+        return "pending"
+    if proof.ambiguous and any(row["ambiguous"] == proof.ambiguous for row in prior):
+        return "hold"
+    if prior and proof.physical and proof.physical not in confirmed:
+        return "hold"
+    return None

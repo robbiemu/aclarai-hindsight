@@ -72,6 +72,20 @@ class HindsightProvider:
         self._pages = pages
         self._recall = recall
 
+    def screened(self, policy_sha256, journal, previous, persist):
+        """An isolated incremental reader with no fallback to stock detail or Page reads."""
+        from .screened import ScreenedProvider
+
+        if (
+            journal.scope != self.scope
+            or self._pages
+            or self._recall
+            or self._extension
+        ):
+            raise ValueError("screening requires a dedicated read profile")
+        coverage = journal.screening_coverage(policy_sha256, previous, persist)
+        return ScreenedProvider(self.scope, self._transport, policy_sha256, coverage)
+
     def _get(self, path, **params):
         return self._transport.request(path, params)
 
