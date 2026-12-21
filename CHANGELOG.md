@@ -1,5 +1,11 @@
 # aclarai-hindsight changelog
 
+## 0.4.0 · Explicit reader installation
+
+- Install `aclarai[hindsight]` for an existing bank. New reader workspaces require `init --backend hindsight`. Keep earlier explicit profiles and their original paths.
+- Coordinate the reader and the separate administrator extension with contracts 0.4.0. Preserve scope checks, evidence history, Page validation and existing relationship semantics.
+- Keep the extension on Hindsight API slim 1.3.1. No client installation activates a service or migrates a database.
+
 ## 0.2.0 · Coordinated beta
 
 - Added a reader for scoped facts, observations and validated Pages, plus read-only diagnostic probes.

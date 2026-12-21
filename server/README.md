@@ -1,12 +1,12 @@
 # aclarai-hindsight-server
 
-This optional extension exposes private, bank-scoped relationship operations. An administrator installs and enables it separately. The standard aclarai client works without it.
+This optional extension exposes private, bank-scoped relationship operations. An administrator installs and enables it separately. The optional Hindsight reader works without it. The offline client kit excludes this package.
 
-The coordinated 0.2.0 beta targets Hindsight API slim **1.3.1** with PostgreSQL. Use a disposable environment for evaluation. Never install a new dependency into a running service. Confirm authentication, grants, backup and recovery with the service owner first.
+The coordinated 0.4.0 beta targets Hindsight API slim **1.3.1** with PostgreSQL. Use a disposable environment for evaluation. Never install a new dependency into a running service. Confirm authentication, grants, backup and recovery with the service owner first.
 
 ## Administrator guide
 
-1. Install `python -m pip install aclarai-hindsight-server==0.2.0` in the **server** environment. Keep the existing tenant authentication and operation validator. Define a thin subclass in the deployment's extension module.
+1. Install `aclarai-hindsight-server==0.4.0` in a fresh, isolated **server** environment using the approved server wheelhouse with the matching client, contracts and server dependencies. Keep the existing tenant authentication and operation validator. Define a thin subclass in the deployment's extension module. Replace the example tenant class and module paths with the existing authenticated implementation.
 
    ```python
    from aclarai_hindsight_server import BankTables

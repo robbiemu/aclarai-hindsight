@@ -1,5 +1,9 @@
 # aclarai-hindsight-server changelog
 
+## 0.4.0 · Administrator package alignment
+
+- Pin the 0.4.0 reader and contracts. Keep Hindsight API slim 1.3.1, the existing authorization checks and schema. No automatic installation or activation.
+
 ## 0.2.0 · Coordinated beta
 
 - Administrator-managed scoped relationship routes and bank-scoped storage for Hindsight API slim 1.3.1 with PostgreSQL.
