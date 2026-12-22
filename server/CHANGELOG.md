@@ -1,5 +1,9 @@
 # aclarai-hindsight-server changelog
 
+## 0.6.0 · Reader dependency update
+
+- Pin the 0.6.0 reader. Keep the existing HTTP routes, screening decisions, schema, contracts 0.4.0 and Hindsight API slim 1.3.1. The host manages the optional webhook listener.
+
 ## 0.5.0 · Optional screening routes
 
 - Offer a separate, read-only projection for a dedicated screened identity. Verify the policy, grants and complete selection before returning eligible facts.

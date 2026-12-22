@@ -16,6 +16,7 @@ from aclarai_contracts import (
     to_dict,
 )
 
+from .events import verify_completion as verify_completion
 from .journal import EvidenceJournal as EvidenceJournal
 from .native import Unverified, check, digest, evidence, lineage, pin, tags
 from .transport import Transport, segment

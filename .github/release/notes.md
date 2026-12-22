@@ -1,5 +1,11 @@
 # aclarai-hindsight changelog
 
+## 0.6.0 · Verify completion events
+
+- Verify Hindsight's timestamped signature, bank and completion type before returning a stable event receipt. Retried deliveries keep their identity. Separate documents in one operation have distinct receipts.
+- Keep evidence reads and screening independent of webhook data. The client remains optional and has no new dependency.
+- Pin this reader in the separately packaged administrator extension. Its routes and Hindsight API slim 1.3.1 dependency stay unchanged.
+
 ## 0.5.0 · Screened incremental reads
 
 - Add a separate metadata-first reader for an approved historical campaign. Check enrollment, supporting records, receipt outcomes and source identity before accepting a revision. Persist exclusions across interrupted scans.

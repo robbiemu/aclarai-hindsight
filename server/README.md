@@ -2,11 +2,13 @@
 
 This optional package provides two independent capabilities, reviewed relationships and screened incremental reads. An administrator installs and enables it separately. The optional Hindsight reader works without it. The offline client kit excludes this package.
 
-The coordinated 0.5.0 beta targets Hindsight API slim **1.3.1** with PostgreSQL. Use a disposable environment for evaluation. Never install a new dependency into a running service. Confirm authentication, grants, backup and recovery with the service owner first.
+The coordinated 0.6.0 beta targets Hindsight API slim **1.3.1** with PostgreSQL. Use a disposable environment for evaluation. Never install a new dependency into a running service. Confirm authentication, grants, backup and recovery with the service owner first.
+
+The 0.6.0 administrator package updates the pinned reader. Its routes, grants and schema are unchanged. The [event listener](https://github.com/robbiemu/aclarai/blob/main/components/SYNC.md#refresh-after-hindsight-finishes) runs in the client. Ordinary event-driven reads use Hindsight's built-in signed webhooks and require no administrator extension.
 
 ## Reviewed relationships
 
-1. Install `aclarai-hindsight-server==0.5.0` in a fresh, isolated **server** environment using the approved server wheelhouse with the matching client, contracts and server dependencies. Keep the existing tenant authentication and operation validator. Define a thin subclass in the deployment's extension module. Replace the example tenant class and module paths with the existing authenticated implementation.
+1. Install `aclarai-hindsight-server==0.6.0` in a fresh, isolated **server** environment using the approved server wheelhouse with the matching client, contracts and server dependencies. Keep the existing tenant authentication and operation validator. Define a thin subclass in the deployment's extension module. Replace the example tenant class and module paths with the existing authenticated implementation.
 
    ```python
    from aclarai_hindsight_server import BankTables
@@ -29,7 +31,7 @@ See the [provider repository](https://github.com/robbiemu/aclarai-hindsight) for
 
 ## Screened reads
 
-A site can enable the read-only interface independently of the relationship extension. It adds no table or migration. Use matching 0.5.0 client and server packages against Hindsight API slim 1.3.1 and its native PostgreSQL backend. Keep the listener private. The following settings assume a dedicated endpoint in an isolated test deployment.
+A site can enable the read-only interface independently of the relationship extension. It adds no table or migration. Use matching 0.6.0 client and server packages against Hindsight API slim 1.3.1 and its native PostgreSQL backend. Keep the listener private. The following settings assume a dedicated endpoint in an isolated test deployment.
 
 ```text
 HINDSIGHT_API_MEMORIES_EXTENSION=aclarai_hindsight_server:ScreeningStore
