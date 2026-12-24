@@ -284,3 +284,29 @@ def test_denied_sibling_reason_also_applies_inside_its_turn(indices, empty):
     meta = src.snapshot().meta
     assert meta["counts"]["blocked"] == {reason: 3}
     assert not units(src) and not src.reads
+
+
+def test_join_retains_only_matching_campaign_member_revisions(monkeypatch):
+    monkeypatch.setattr(
+        "test_screening.POLICY", configured(definition(synthesis="turn"))
+    )
+    src = Source(*parts((1, 1, 2)))
+    reader = src.reader({})
+
+    def actions(jobs, history):
+        payloads = [(e,) for e in reader.inventory().evidence]
+        return reader.synthesis_groups(payloads, jobs, history)
+
+    first = actions(set(), {})
+    assert len(first) == 2
+    ((parent, joined),) = (p for p in first if p[0].joined)
+    assert len(joined) == 2 and not parent.turn_conflict
+    history = {"initial": {"key": parent.key, "equivalent": parent.equivalent}}
+    part = reader.proof(joined[:1])
+    (conflict,) = (p for p, _ in actions({part.historical_id}, history) if p.joined)
+    assert conflict.turn_conflict and conflict.campaign_members == ((part.equivalent,),)
+    history["initial"]["campaign_members"] = conflict.campaign_members
+    src.texts[joined[1].ref.unit_id] = ("A separate test lasted two days.", None)
+    assert [p.turn_conflict for p, _ in actions(set(), history) if p.joined] == [True]
+    src.texts[joined[0].ref.unit_id] = ("A separate test lasted three days.", None)
+    assert not any(p.turn_conflict for p, _ in actions(set(), history))

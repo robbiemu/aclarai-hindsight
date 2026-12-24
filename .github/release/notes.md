@@ -2,6 +2,7 @@
 
 ## 0.6.3 · Verify numbering by source
 
+- Identify joined parts for interpretation and retain the exact member revisions of late campaign conflicts independently of transient route changes.
 - Verify bounded Hermes backfill across a session. Keep turn-based checks for Codex. Hold incomplete groups, ambiguous origins and conflicting copies before returning any evidence.
 - Match optional named rules against verified metadata. Choose completeness independently of document or turn synthesis.
 - Upgrade both sides of screened reads together. Existing enrollment files and physical citation IDs stay valid. The screened inventory now uses schema 2.

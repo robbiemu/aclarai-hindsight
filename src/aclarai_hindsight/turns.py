@@ -51,19 +51,43 @@ def plan(reader, payloads, jobs, history):
     membership = {
         proof.key: turn for turn, parts in turns.items() for proof, _ in parts
     }
+    # Historical protection belongs to the matched part revision, not the
+    # currently winning physical copy or the digest of all its siblings.
+    guarded = defaultdict(set)
+    legacy = set()
+    for row in history.values():
+        for members in row.get("campaign_members", ()):
+            guarded[row["key"]].add(tuple(members))
+        if row.get("hold_reason") == "turn_conflict":
+            # An earlier preview recorded no distinguishing member. Do not
+            # guess which sibling can be released when its copy disappears.
+            legacy.add(row["key"])
+    direct = {p.key: p.equivalent for p, _ in actions if not p.dependencies}
+    internal = defaultdict(set)
     preserve = set()
     for proof, _ in actions:
         if proof.dependencies and retained(proof):
             owners = {membership.get(k) for k in proof.dependencies}
             if len(owners) == 1:
                 preserve.update(owners)
+                if proof.historical_id in jobs:
+                    internal[next(iter(owners))].add(
+                        tuple(sorted(direct[k] for k in proof.dependencies))
+                    )
     for turn, parts in turns.items():
         if len(parts) == 1:
             continue
         key = fingerprint(["turn-synthesis-v1", turn])
+        members = {p.equivalent for p, _ in parts}
+        campaign = internal[turn] | {
+            (p.equivalent,) for p, _ in parts if p.historical_id in jobs
+        }
+        campaign.update(g for g in guarded[key] if members.issuperset(g))
         # A live sibling cannot grant catch-up to a pre-cutoff import.
         protected = (
-            turn in preserve
+            bool(campaign)
+            or key in legacy
+            or turn in preserve
             or any(retained(proof) for proof, _ in parts)
             or len({proof.family for proof, _ in parts}) != 1
         )
@@ -81,6 +105,8 @@ def plan(reader, payloads, jobs, history):
             key=key,
             historical_id="",
             turn_conflict=protected,
+            campaign_members=tuple(sorted(campaign)),
+            joined=True,
             received=min(p.received for p in proofs),
             physical=occurrence,
             copies=(occurrence, *(k for p in proofs for k in p.copies)),

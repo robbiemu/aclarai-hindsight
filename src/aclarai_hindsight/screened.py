@@ -29,6 +29,9 @@ class Proof:
     turn: str = ""
     earlier: bool = False
     turn_conflict: bool = False
+    # Each tuple identifies the exact part revision(s) of one campaign job.
+    campaign_members: tuple[tuple[str, ...], ...] = ()
+    joined: bool = False
 
 
 def _timestamp(n):
