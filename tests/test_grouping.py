@@ -226,3 +226,42 @@ def test_prior_physical_and_turn_claims_are_unchanged():
         assert all(d[f] == fresh[f] for f in ("key", "turn", "units", "native"))
     _, previous, _ = admit(old.meta, {})
     assert len(admit(new.meta, previous)[0]) == 4
+
+
+def test_enrolled_writers_cannot_finish_each_others_backfill():
+    from aclarai_hindsight.sources import sha
+
+    policy = Policy.load(
+        {
+            "schema": 1,
+            "bank": "sample",
+            "projects": {},
+            "profiles": [
+                {
+                    "machine": "desk",
+                    "user": user,
+                    "profile": "default",
+                    "import": "role",
+                }
+                for user in ("alice", "bob")
+            ],
+        }
+    )
+    rows = parts((1, 2))
+    for row, name in zip(rows, ("alice", "bob"), strict=True):
+        row["document_id"] = (
+            "hermes-"
+            + sha("desk/" + name + "/default")[:32]
+            + ":"
+            + sha("import-" + name)
+        )
+    shot = Snapshot(policy, rows, [], [], [])
+    assert not admit(shot.meta, {})[0]
+    with pytest.raises(Unverified):
+        shot.requested(shot.token, list(shot.mapping))
+
+
+def test_reader_requires_matching_screened_protocol():
+    meta = Source(*parts()).snapshot().meta
+    with pytest.raises(Unverified):
+        admit(dict(meta, schema=1), {})

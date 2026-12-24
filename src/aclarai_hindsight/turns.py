@@ -13,7 +13,18 @@ def plan(reader, payloads, jobs, history):
     A turn never absorbs a previous per-document decision, an imported
     campaign request, or an existing joint decision within that turn.
     """
-    actions = [(reader.proof(items), items) for items in payloads]
+    actions = []
+    for items in payloads:
+        proof = reader.proof(items)
+        if proof.historical_id not in jobs:
+            # The winning copy may differ from the one in the campaign.
+            prior = (
+                {reader.alias_jobs.get(k) for k in proof.copies}
+                | {reader.alias_links.get(k) for k in proof.observations}
+            ) & jobs
+            if prior:
+                proof = replace(proof, historical_id=min(prior))
+        actions.append((proof, items))
     docs = reader.meta["documents"]
     turns = defaultdict(list)
     for proof, items in actions:
@@ -50,8 +61,13 @@ def plan(reader, payloads, jobs, history):
         if len(parts) == 1:
             continue
         key = fingerprint(["turn-synthesis-v1", turn])
-        if turn in preserve or any(retained(proof) for proof, _ in parts):
-            check(key not in previous, "changed turn history")
+        # A live sibling cannot grant catch-up to a pre-cutoff import.
+        protected = (
+            turn in preserve
+            or any(retained(proof) for proof, _ in parts)
+            or len({proof.family for proof, _ in parts}) != 1
+        )
+        if protected and key not in previous:
             continue
         parts.sort(key=lambda pair: docs[pair[0].physical]["part"])
         proofs = [proof for proof, _ in parts]
@@ -64,9 +80,7 @@ def plan(reader, payloads, jobs, history):
             proofs[0],
             key=key,
             historical_id="",
-            family="codex_live"
-            if any(p.family == "codex_live" for p in proofs)
-            else proofs[0].family,
+            turn_conflict=protected,
             received=min(p.received for p in proofs),
             physical=occurrence,
             copies=(occurrence, *(k for p in proofs for k in p.copies)),

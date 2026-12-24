@@ -9,6 +9,9 @@ import json
 import re
 from collections import Counter, defaultdict
 
+from aclarai_contracts import Scope
+
+from . import campaign
 from .grouping import select
 from .native import check
 from .sources import (
@@ -227,6 +230,12 @@ def _projection(policy, documents, empty, attempts):
         labels[doc] = label
         info = label.opaque(bank, doc)
         info["synthesis"] = rule.synthesis
+        # A replacement copy cannot silently split a previously joined turn
+        # (or join already processed documents) by changing its writer route.
+        if label.turn:
+            info["claims"][fingerprint(["synthesis", info["group"]])] = fingerprint(
+                rule.synthesis
+            )
         physical = fingerprint([bank, "physical", doc])
         descriptors[physical] = info
         info["units"] = sorted(sha(r["id"]) for r in rows)
@@ -235,6 +244,14 @@ def _projection(policy, documents, empty, attempts):
                 [bank, label.machine, label.project, sha(label.session)]
             )
             info["native"] = [session, label.index, bool(label.turn)]
+            if label.turn:
+                # The legacy session key intentionally catches ambiguous
+                # overlap across profiles. Require ONE actual enrolled writer
+                # as well, without changing any old citation or denial key.
+                namespace = EDGE.fullmatch(doc)[1]
+                info["claims"][fingerprint(["writer", session])] = fingerprint(
+                    namespace
+                )
             if rule.completeness == "session":
                 session_boundary(info, physical)
         # A synchronous import may have no receipt. Once an operation is
@@ -421,6 +438,32 @@ def _fact(row, label, value, bank):
     return result
 
 
+class _CopyRequests:
+    """Reconstruct only actual requests, never a product of alternate copies."""
+
+    def __init__(self, bank, accepted, alternatives):
+        self.jobs, self.links = {}, {}
+        self.units, self.revisions = {}, {}
+        if not alternatives:
+            return
+        scope = Scope("hindsight", bank)
+        for docs in (accepted, alternatives):
+            for key, rows in docs.items():
+                facts = [campaign.original(scope, r) for r in rows]
+                rev = campaign.revision(facts)
+                self.revisions[facts[0].ref.source_id] = rev
+                self.units.update((f.ref.unit_id, f) for f in facts)
+                if key in alternatives:
+                    self.jobs[key] = campaign.request_id(facts, [rev])
+
+    def link(self, marker, ids):
+        facts = [self.units[i] for i in ids]
+        documents = {f.ref.source_id for f in facts}
+        self.links[marker] = campaign.request_id(
+            facts, [self.revisions[d] for d in documents]
+        )
+
+
 class Snapshot:
     """A bounded metadata read. The caller owns one repeatable-read transaction."""
 
@@ -501,6 +544,7 @@ class Snapshot:
             if self.documents[self.mapping[k]][0]["id"] in selected:
                 groups[d["group"]].append(k)
         accepted, aliases, blocked, disputed = {}, {}, {}, []
+        alternatives = {}
         for group, keys in groups.items():
             copies = defaultdict(list)
             results = {}
@@ -539,12 +583,18 @@ class Snapshot:
                         }
                 accepted.update(results)
                 aliases.update(local)
+                alternatives.update(
+                    (k, rows) for same in copies.values() for k, rows in same[1:]
+                )
             except Denied as e:
                 if str(e) == "conflicting_copy":
                     disputed.append(group)
                 blocked.update({key: str(e) for key in keys})
         units = {r["id"]: r for records in accepted.values() for r in records}
         remap = {k: v for matched in aliases.values() for k, v in matched.items()}
+        # Retain the exact historical request digests for nonwinning copies.
+        # No rejected rows, extra text or alternate document IDs leave the gate.
+        prior = _CopyRequests(self.bank, accepted, alternatives)
         supports = {}
         oversized = set()
         for uid, parents, created in self.links:
@@ -567,10 +617,14 @@ class Snapshot:
                 oversized.add(tuple(group))
                 continue
             supports[marker] = [group, created]
+            if any(i in remap for i in parents):
+                prior.link(marker, parents)
         return {
             "token": self.token,
             "documents": accepted,
             "aliases": aliases,
+            "alias_jobs": prior.jobs,
+            "alias_links": prior.links,
             "blocked": blocked,
             "disputes": sorted(disputed),
             "supports": supports,

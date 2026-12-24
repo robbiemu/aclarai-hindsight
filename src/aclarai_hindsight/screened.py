@@ -28,6 +28,7 @@ class Proof:
     observations: tuple[str, ...]
     turn: str = ""
     earlier: bool = False
+    turn_conflict: bool = False
 
 
 def _timestamp(n):
@@ -93,6 +94,8 @@ class ScreenedProvider:
                 reply = {
                     "documents": {},
                     "aliases": {},
+                    "alias_jobs": {},
+                    "alias_links": {},
                     "blocked": {},
                     "disputes": [],
                     "oversized": 0,
@@ -189,6 +192,14 @@ class ScreenedProvider:
                 if not d["turn"] or len(comparisons) != len(rows)
                 else "",
             }
+        self.alias_jobs = reply["alias_jobs"]
+        self.alias_links = reply["alias_links"]
+        check(
+            self.alias_jobs.keys() == aliases.keys()
+            and self.alias_links.keys() <= reply["supports"].keys()
+            and all(HEX.fullmatch(v) for v in self.alias_jobs.values())
+            and all(HEX.fullmatch(v) for v in self.alias_links.values())
+        )
         for other, mapping in aliases.items():
             primary = by_key[info[other]["key"]]
             source = self.sources[primary]
