@@ -12,6 +12,9 @@ from .sources import HEX, fingerprint
 REASONS = frozenset(
     {
         "provenance",
+        "source_rule",
+        "incomplete_session",
+        "inconsistent_group",
         "tags",
         "note",
         "restricted",
@@ -31,6 +34,7 @@ REASONS = frozenset(
         "ambiguous_backfill",
         "empty_part",
         "excluded_copy",
+        "excluded_session_part",
         "incomplete_turn",
         "changed_origin",
         "missing_receipts",
@@ -61,7 +65,7 @@ def _natural(n):
 def validate(meta):
     """Do not allow arbitrary native fields to enter status or the checkpoint."""
     check(
-        meta["schema"] == 1 and meta["complete"] is True and type(meta["bound"]) is bool
+        meta["schema"] == 2 and meta["complete"] is True and type(meta["bound"]) is bool
     )
     check(_ids(meta["observations"]) and _hex(meta["source"]))
     check(set(meta["counts"]) == {"excluded", "deferred", "blocked"})
@@ -93,10 +97,18 @@ def validate(meta):
             and _natural(d["total"])
             and 1 <= d["part"] <= d["total"]
         )
+        check(
+            d["synthesis"] in ("turn", "document")
+            and (d["synthesis"] != "turn" or d["turn"])
+        )
+        if "turn_group" in d:
+            check(d["family"] == "hermes" and _hex(d["turn_group"]) and _hex(d["turn"]))
         if d["family"] == "hermes":
             session, index, marked = d["native"]
             check(
                 _hex(session)
+                and marked == bool(d["turn"])
+                and (not marked or index is not None)
                 and type(marked) is bool
                 and (
                     index is None
@@ -106,6 +118,27 @@ def validate(meta):
                     and len(index) <= 10
                 )
             )
+
+            if "turn_group" in d:
+                check(
+                    d["group"] == fingerprint([session, "session-parts-v1"])
+                    and d["turn_group"]
+                    == fingerprint([meta["bank"], "slice", d["turn"], False])
+                    and d["turn_group"] in d["claims"]
+                )
+
+
+def _sequence(docs, keys):
+    # Part numbers are global, turn indices are local. Do not accept a
+    # splice with reversed or skipped turns, even with all ordinals present.
+    indexes = [
+        int(docs[k]["native"][1]) for k in sorted(keys, key=lambda k: docs[k]["part"])
+    ]
+    return (
+        len(set(indexes)) == 1
+        or indexes[0] in (0, 1)
+        and all(a <= b <= a + 1 for a, b in zip(indexes, indexes[1:], strict=False))
+    )
 
 
 def admit(meta, previous):
@@ -129,6 +162,8 @@ def admit(meta, previous):
     incompatible = set()
     for doc, d in docs.items():
         if d["family"] == "hermes" and d["turn"]:
+            if d.get("turn_group") in disputes:
+                disputes.add(d["group"])
             ordinal = d["group"], d["part"]
             if ordinal in ordinals:
                 disputes.add(d["group"])
@@ -201,8 +236,18 @@ def admit(meta, previous):
     permitted = set()
     for key, keys in groups.items():
         parts = {docs[k]["part"] for k in keys}
-        if key in withheld or any(docs[k]["total"] != len(parts) for k in keys):
-            counts["deferred"]["incomplete_turn"] += len(keys)
+        session = "turn_group" in docs[keys[0]]
+        if len({docs[k].get("synthesis", "document") for k in keys}) != 1:
+            counts["blocked"]["inconsistent_group"] += len(keys)
+        elif (
+            key in withheld
+            or any(docs[k]["total"] != len(parts) for k in keys)
+            or session
+            and not _sequence(docs, keys)
+        ):
+            counts["deferred"][
+                "incomplete_session" if session else "incomplete_turn"
+            ] += len(keys)
         else:
             permitted.update(keys)
     return permitted, negative, counts
@@ -240,3 +285,9 @@ class Coverage:
     def verify(self, meta, selected):
         allowed, _, _ = admit(meta, self.state)
         check(selected <= allowed, "coverage changed before discovery")
+        docs = meta["documents"]
+        groups = {docs[k]["group"] for k in selected}
+        check(
+            all(k in selected or docs[k]["group"] not in groups for k in allowed),
+            "partial coverage group",
+        )

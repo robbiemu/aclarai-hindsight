@@ -4,7 +4,7 @@ Use this optional reader to turn a bank you already maintain into linked Markdow
 
 ## Set up a reader
 
-Use standard CPython 3.11–3.14 on macOS or Linux. From a fresh virtual environment in the verified 0.6.2 kit, install the Hindsight profile. The example initializes a separate workspace for reviewed delivery of facts and observations without stock Pages. Substitute the bank, tags and physical file paths approved by your administrator before connecting.
+Use standard CPython 3.11–3.14 on macOS or Linux. From a fresh virtual environment in the verified 0.6.3 kit, install the Hindsight profile. The example initializes a separate workspace for reviewed delivery of facts and observations without stock Pages. Substitute the bank, tags and physical file paths approved by your administrator before connecting.
 
 ```sh
 python -m pip install --no-index --find-links ./wheels --only-binary=:all: --require-hashes -r requirements/hindsight.txt
@@ -25,7 +25,7 @@ For an existing Hindsight workspace, retain the original profile, scratch path, 
 
 ## Library and access policy
 
-For library use alone, install `aclarai-hindsight==0.6.2` from the kit's wheel directory. Its only runtime dependency is `aclarai-contracts==0.4.0`. The following example reads an existing bank when given authorized paths. It enables Page verification by default.
+For library use alone, install `aclarai-hindsight==0.6.3` from the kit's wheel directory. Its only runtime dependency is `aclarai-contracts==0.4.0`. The following example reads an existing bank when given authorized paths. It enables Page verification by default.
 
 ```python
 from aclarai_contracts import Scope
@@ -63,9 +63,11 @@ A valid but unrelated delivery returns `None`. An invalid signature raises `Perm
 
 ## Screened incremental reads
 
-The 0.6.2 screen checks every fact in a long document before returning any of it. One unsafe or oversized fact still withholds the complete group. Install the matching server to reconsider sources previously withheld for total size.
+The [source grouping rules](server/README.md#source-grouping) validate Hermes backfill by session and Codex by turn. Existing enrollments use document synthesis. Install the matching client and server together.
 
-Use the separate `aclarai incremental` profile with the matching 0.6.2 [server package](https://github.com/robbiemu/aclarai-hindsight/blob/main/server/README.md#screened-reads). This capability requires a private endpoint, a dedicated screened identity, one bank and a pinned enrollment policy. The ordinary reader, optional relationship writer and built-in Page checks retain their existing behavior. This profile disables Pages, Recall and relationship access. It has no database driver, stock API fallback or write route.
+The 0.6.3 screen checks every fact in a long document before returning any of it. One unsafe or oversized fact still withholds the complete group. Install the matching server to reconsider sources previously withheld for total size.
+
+Use the separate `aclarai incremental` profile with the matching 0.6.3 [server package](https://github.com/robbiemu/aclarai-hindsight/blob/main/server/README.md#screened-reads). This capability requires a private endpoint, a dedicated screened identity, one bank and a pinned enrollment policy. The ordinary reader, optional relationship writer and built-in Page checks retain their existing behavior. This profile disables Pages, Recall and relationship access. It has no database driver, stock API fallback or write route.
 
 The host calls `HindsightProvider.screened(policy_sha256, journal, previous, persist)` with an untagged scope, `pages=False` and a matching `EvidenceJournal`. Each pass uses two bank-relative POST operations under `/ext/aclarai/v1/banks/{bank}`. Both require the exact serialized authority and policy digest.
 

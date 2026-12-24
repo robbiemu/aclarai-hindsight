@@ -9,6 +9,10 @@ import json
 import re
 from collections import Counter, defaultdict
 
+from aclarai_contracts import Scope
+
+from . import campaign
+from .grouping import select
 from .native import check
 from .sources import (
     EDGE,
@@ -170,6 +174,17 @@ def _collisions(sessions, rejected, empty):
     return conflicts
 
 
+def session_boundary(info, physical):
+    session = info["native"][0]
+    # Only the admission boundary changes. Leave all physical,
+    # logical, turn and historical campaign identities intact.
+    info["turn_group"] = info["group"]
+    info["group"] = fingerprint([session, "session-parts-v1"])
+    info["claims"][info["group"]] = fingerprint(["total", info["total"]])
+    slot = fingerprint([info["group"], info["part"]])
+    info["claims"][slot] = info["claims"][physical]
+
+
 def _projection(policy, documents, empty, attempts):
     bank = policy.bank
     history, outcomes, operations = _receipts(
@@ -180,6 +195,7 @@ def _projection(policy, documents, empty, attempts):
     denied_turns = defaultdict(set)
     rejected, unavailable, labels, descriptors = set(), set(), {}, {}
     empty_ids = set(empty)
+    session_docs = set()
     related = set()
     for doc in sorted(documents.keys() | empty_ids):
         current = documents.get(doc)
@@ -191,6 +207,8 @@ def _projection(policy, documents, empty, attempts):
             if not current:
                 raise Denied("empty")
             label = _check_group(rows, policy, operations.get(doc))
+            rule = select(policy.sources, label)
+            require(rule is not None, "source_rule")
         except Denied as e:
             reason = str(e)
             if current:
@@ -212,6 +230,13 @@ def _projection(policy, documents, empty, attempts):
             continue
         labels[doc] = label
         info = label.opaque(bank, doc)
+        info["synthesis"] = rule.synthesis
+        # A replacement copy cannot silently split a previously joined turn
+        # (or join already processed documents) by changing its writer route.
+        if label.turn:
+            info["claims"][fingerprint(["synthesis", info["group"]])] = fingerprint(
+                rule.synthesis
+            )
         physical = fingerprint([bank, "physical", doc])
         descriptors[physical] = info
         info["units"] = sorted(sha(r["id"]) for r in rows)
@@ -220,6 +245,17 @@ def _projection(policy, documents, empty, attempts):
                 [bank, label.machine, label.project, sha(label.session)]
             )
             info["native"] = [session, label.index, bool(label.turn)]
+            if label.turn:
+                # The legacy session key intentionally catches ambiguous
+                # overlap across profiles. Require ONE actual enrolled writer
+                # as well, without changing any old citation or denial key.
+                namespace = EDGE.fullmatch(doc)[1]
+                info["claims"][fingerprint(["writer", session])] = fingerprint(
+                    namespace
+                )
+            if rule.completeness == "session":
+                session_boundary(info, physical)
+                session_docs.add(doc)
         # A synchronous import may have no receipt. Once an operation is
         # observed, even a historical turn must have a verified outcome.
         status = outcomes.get(physical)
@@ -238,13 +274,28 @@ def _projection(policy, documents, empty, attempts):
             unavailable.add(doc)
     overlaps = _collisions(sessions, rejected | unavailable, empty_ids)
     related.update(overlaps & empty_ids)
+    # A rejected backfill part might be a duplicate of an otherwise complete
+    # sequence. A count alone cannot establish a safe selection.
+    unsafe_sessions = {}
+    for session, entries in sessions.items():
+        denied = {doc for doc, _, marked in entries if marked and doc in rejected}
+        if not denied:
+            continue
+        # A part without facts is not evidence of a duplicate. Count each
+        # affected sibling once and distinguish it from a physical alias.
+        blanks = denied & empty_ids
+        unsafe_sessions[session] = "empty_part" if blanks else "excluded_session_part"
+        if any(doc in session_docs for doc, _, _ in entries):
+            related.update(blanks)
     for doc, label in labels.items():
         info = descriptors[fingerprint([bank, "physical", doc])]
         if doc in unavailable:
             info["withheld"] = True
             continue
         reason = None
-        if doc in overlaps:
+        if doc in session_docs:
+            reason = unsafe_sessions.get(info["native"][0])
+        if reason is None and doc in overlaps:
             reason = "ambiguous_backfill"
         if label.family != "hermes":
             raw = "codex-" + sha(f"{label.turn}/{label.part}")
@@ -395,6 +446,32 @@ def _fact(row, label, value, bank):
     return result
 
 
+class _CopyRequests:
+    """Reconstruct only actual requests, never a product of alternate copies."""
+
+    def __init__(self, bank, accepted, alternatives):
+        self.jobs, self.links = {}, {}
+        self.units, self.revisions = {}, {}
+        if not alternatives:
+            return
+        scope = Scope("hindsight", bank)
+        for docs in (accepted, alternatives):
+            for key, rows in docs.items():
+                facts = [campaign.original(scope, r) for r in rows]
+                rev = campaign.revision(facts)
+                self.revisions[facts[0].ref.source_id] = rev
+                self.units.update((f.ref.unit_id, f) for f in facts)
+                if key in alternatives:
+                    self.jobs[key] = campaign.request_id(facts, [rev])
+
+    def link(self, marker, ids):
+        facts = [self.units[i] for i in ids]
+        documents = {f.ref.source_id for f in facts}
+        self.links[marker] = campaign.request_id(
+            facts, [self.revisions[d] for d in documents]
+        )
+
+
 class Snapshot:
     """A bounded metadata read. The caller owns one repeatable-read transaction."""
 
@@ -431,7 +508,7 @@ class Snapshot:
         self.mapping = {fingerprint([self.bank, "physical", d]): d for d in self.labels}
         self.meta = dict(
             info,
-            schema=1,
+            schema=2,
             bank=self.bank,
             policy=policy.sha256,
             complete=True,
@@ -475,6 +552,7 @@ class Snapshot:
             if self.documents[self.mapping[k]][0]["id"] in selected:
                 groups[d["group"]].append(k)
         accepted, aliases, blocked, disputed = {}, {}, {}, []
+        alternatives = {}
         for group, keys in groups.items():
             copies = defaultdict(list)
             results = {}
@@ -513,12 +591,18 @@ class Snapshot:
                         }
                 accepted.update(results)
                 aliases.update(local)
+                alternatives.update(
+                    (k, rows) for same in copies.values() for k, rows in same[1:]
+                )
             except Denied as e:
                 if str(e) == "conflicting_copy":
                     disputed.append(group)
                 blocked.update({key: str(e) for key in keys})
         units = {r["id"]: r for records in accepted.values() for r in records}
         remap = {k: v for matched in aliases.values() for k, v in matched.items()}
+        # Retain the exact historical request digests for nonwinning copies.
+        # No rejected rows, extra text or alternate document IDs leave the gate.
+        prior = _CopyRequests(self.bank, accepted, alternatives)
         supports = {}
         oversized = set()
         for uid, parents, created in self.links:
@@ -541,10 +625,14 @@ class Snapshot:
                 oversized.add(tuple(group))
                 continue
             supports[marker] = [group, created]
+            if any(i in remap for i in parents):
+                prior.link(marker, parents)
         return {
             "token": self.token,
             "documents": accepted,
             "aliases": aliases,
+            "alias_jobs": prior.jobs,
+            "alias_links": prior.links,
             "blocked": blocked,
             "disputes": sorted(disputed),
             "supports": supports,

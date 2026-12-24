@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from hashlib import sha256
 from unicodedata import normalize
 
+from .grouping import DEFAULTS, Rule, rules
+
 HEX = re.compile("[a-f0-9]{64}")
 EDGE = re.compile(r"hermes-([a-f0-9]{32}):(turn-)?([a-f0-9]{64})")
 INDEX = re.compile(r"0|[1-9][0-9]{0,9}")
@@ -106,11 +108,12 @@ class Policy:
     clients: dict
     profiles: dict
     sha256: str
+    sources: tuple[Rule, ...] = DEFAULTS
 
     @classmethod
     def load(cls, data):
         if (
-            set(data) != {"schema", "bank", "projects", "profiles"}
+            set(data) - {"sources"} != {"schema", "bank", "projects", "profiles"}
             or type(data["schema"]) is not int
             or data["schema"] != 1
             or not _name(data["bank"])
@@ -149,7 +152,10 @@ class Policy:
             profiles[prefix] = (host, role + "." + host, role, mode)
         if not clients and not profiles:
             raise ValueError("no enrolled namespaces")
-        return cls(data["bank"], projects, clients, profiles, fingerprint(data))
+        definitions = rules(data["sources"]) if "sources" in data else DEFAULTS
+        return cls(
+            data["bank"], projects, clients, profiles, fingerprint(data), definitions
+        )
 
     def managed(self, document):
         m = EDGE.fullmatch(document)

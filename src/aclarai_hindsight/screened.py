@@ -28,6 +28,10 @@ class Proof:
     observations: tuple[str, ...]
     turn: str = ""
     earlier: bool = False
+    turn_conflict: bool = False
+    # Each tuple identifies the exact part revision(s) of one campaign job.
+    campaign_members: tuple[tuple[str, ...], ...] = ()
+    joined: bool = False
 
 
 def _timestamp(n):
@@ -93,6 +97,8 @@ class ScreenedProvider:
                 reply = {
                     "documents": {},
                     "aliases": {},
+                    "alias_jobs": {},
+                    "alias_links": {},
                     "blocked": {},
                     "disputes": [],
                     "oversized": 0,
@@ -189,6 +195,14 @@ class ScreenedProvider:
                 if not d["turn"] or len(comparisons) != len(rows)
                 else "",
             }
+        self.alias_jobs = reply["alias_jobs"]
+        self.alias_links = reply["alias_links"]
+        check(
+            self.alias_jobs.keys() == aliases.keys()
+            and self.alias_links.keys() <= reply["supports"].keys()
+            and all(HEX.fullmatch(v) for v in self.alias_jobs.values())
+            and all(HEX.fullmatch(v) for v in self.alias_links.values())
+        )
         for other, mapping in aliases.items():
             primary = by_key[info[other]["key"]]
             source = self.sources[primary]
@@ -211,7 +225,7 @@ class ScreenedProvider:
             self.relationships[tuple(unit_ids)].append(marker)
             self.received[marker] = when
         items = list(self.units.values())
-        for ids, markers in sorted(self.relationships.items()):
+        for ids in sorted(self.relationships):
             # Structural marker only. work() resolves its original leaves.
             refs = tuple(self.units[i].ref for i in ids)
             key = fingerprint(ids)
@@ -232,6 +246,11 @@ class ScreenedProvider:
         if checkpoint is not None:
             check(checkpoint == self.coverage.state, "stale journal selection")
         self.coverage.verify(self.meta, self.selected)
+
+    def synthesis_groups(self, payloads, jobs, history):
+        from .turns import plan
+
+        return plan(self, payloads, jobs, history)
 
     def proof(self, items):
         """Derive campaign and replacement keys for a validated workflow payload."""
