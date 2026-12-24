@@ -681,3 +681,26 @@ def test_metadata_change_before_text_records_only_vetoes(monkeypatch):
     assert src.reads == [{uid(2)}]
     src.attempts += pair(a, 2)
     assert len(src.reader(progress).inventory().evidence) == 2
+
+
+def test_long_session_screened_as_one_unit_even_when_last_fact_is_denied():
+    rows = [native(n, session="shared") for n in range(1, 49)]
+    src = Source(*rows)
+    src.attempts = pair(rows[0], 1, count=len(rows))
+    src.texts = {r["id"]: (TEST_TEXT * 6, None) for r in rows}
+    state = {}
+    reader = src.reader(state)
+    inv = reader.inventory()
+    assert inv.complete and len(inv.evidence) == 48
+    assert len(reader.proof(inv.evidence).copies) == 1
+    for value, reason in (("x " * 6100, "size"), ("#private", "restricted")):
+        src.texts[uid(48)] = (value, None)
+        reader = src.reader(state)
+        assert not reader.inventory().evidence
+        assert reader.counts["blocked"][reason] == 1
+    src.reads.clear()
+    rows[-1]["settled"] = False
+    reader = src.reader(state)
+    assert not reader.inventory().evidence
+    assert reader.counts["deferred"]["consolidating"] == 1
+    assert src.reads == []

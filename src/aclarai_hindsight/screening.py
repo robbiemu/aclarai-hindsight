@@ -29,7 +29,7 @@ MAX_DIRECT = 80_000
 MAX_LINKS = 160_000
 MAX_WRITES = 1_000_000
 MAX_BYTES = 12_000
-MAX_FACTS = 24
+MAX_SUPPORT_FACTS = 24
 MAX_RESPONSE = 192 * 1024 * 1024
 
 
@@ -227,9 +227,7 @@ def _projection(policy, documents, empty, attempts):
         if status is None and label.family == "codex_live":
             issue = "missing_codex_receipt"
         if not issue:
-            if len(rows) > MAX_FACTS:
-                issue = "size"
-            elif any(r["failed"] is not False for r in rows):
+            if any(r["failed"] is not False for r in rows):
                 issue = "consolidation"
             elif not all(r["settled"] is True for r in rows):
                 issue = "consolidating"
@@ -283,7 +281,7 @@ def _bounded(rows):
         for i, row in enumerate(rows)
     ]
     return (
-        len(rows) <= MAX_FACTS
+        len(rows) <= MAX_SUPPORT_FACTS
         and len(json.dumps(body, ensure_ascii=False).encode()) <= MAX_BYTES
     )
 
@@ -488,7 +486,10 @@ class Snapshot:
                         _fact(r, self.labels[doc], values[r["id"]], self.bank)
                         for r in rows
                     ]
-                    require(_bounded(evidence), "size")
+                    # Model call sizes are a host scheduling concern. Keep the
+                    # single-record bound and reject the entire group on any
+                    # unsafe member, including a later part or alternate copy.
+                    require(all(_bounded([item]) for item in evidence), "size")
                     copies[info[k]["key"]].append((k, evidence))
                 local = {}
                 for same in copies.values():
@@ -525,7 +526,7 @@ class Snapshot:
             supports[marker] = None
             if (
                 not parents
-                or not 2 <= len(parents) <= MAX_FACTS
+                or not 2 <= len(parents) <= MAX_SUPPORT_FACTS
                 or len(set(parents)) != len(parents)
                 or not all(isinstance(i, str) and i for i in parents)
             ):
