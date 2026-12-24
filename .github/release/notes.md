@@ -1,5 +1,10 @@
 # aclarai-hindsight changelog
 
+## 0.6.2 · Screen complete long documents
+
+- Allow multiple inference batches in one source. Keep individual fact size limits, whole-turn exclusions, copy checks, observation limits and aggregate resource bounds.
+- Upgrade reader and administrator package together. Existing policy files, routes and receipts remain valid.
+
 ## 0.6.0 · Verify completion events
 
 - Verify Hindsight's timestamped signature, bank and completion type before returning a stable event receipt. Retried deliveries keep their identity. Separate documents in one operation have distinct receipts.

@@ -1,5 +1,10 @@
 # aclarai-hindsight-server changelog
 
+## 0.6.2 · Screen complete long documents
+
+- Allow multiple inference batches in one source. Keep individual fact size limits, whole-turn exclusions, copy checks, observation limits and aggregate resource bounds.
+- Upgrade reader and administrator package together. Existing policy files, routes and receipts remain valid.
+
 ## 0.6.0 · Reader dependency update
 
 - Pin the 0.6.0 reader. Keep the existing HTTP routes, screening decisions, schema, contracts 0.4.0 and Hindsight API slim 1.3.1. The host manages the optional webhook listener.
