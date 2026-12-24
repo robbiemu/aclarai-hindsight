@@ -9,6 +9,7 @@ import json
 import re
 from collections import Counter, defaultdict
 
+from .grouping import select
 from .native import check
 from .sources import (
     EDGE,
@@ -170,6 +171,17 @@ def _collisions(sessions, rejected, empty):
     return conflicts
 
 
+def session_boundary(info, physical):
+    session = info["native"][0]
+    # Only the admission boundary changes. Leave all physical,
+    # logical, turn and historical campaign identities intact.
+    info["turn_group"] = info["group"]
+    info["group"] = fingerprint([session, "session-parts-v1"])
+    info["claims"][info["group"]] = fingerprint(["total", info["total"]])
+    slot = fingerprint([info["group"], info["part"]])
+    info["claims"][slot] = info["claims"][physical]
+
+
 def _projection(policy, documents, empty, attempts):
     bank = policy.bank
     history, outcomes, operations = _receipts(
@@ -191,6 +203,8 @@ def _projection(policy, documents, empty, attempts):
             if not current:
                 raise Denied("empty")
             label = _check_group(rows, policy, operations.get(doc))
+            rule = select(policy.sources, label)
+            require(rule is not None, "source_rule")
         except Denied as e:
             reason = str(e)
             if current:
@@ -212,6 +226,7 @@ def _projection(policy, documents, empty, attempts):
             continue
         labels[doc] = label
         info = label.opaque(bank, doc)
+        info["synthesis"] = rule.synthesis
         physical = fingerprint([bank, "physical", doc])
         descriptors[physical] = info
         info["units"] = sorted(sha(r["id"]) for r in rows)
@@ -220,6 +235,8 @@ def _projection(policy, documents, empty, attempts):
                 [bank, label.machine, label.project, sha(label.session)]
             )
             info["native"] = [session, label.index, bool(label.turn)]
+            if rule.completeness == "session":
+                session_boundary(info, physical)
         # A synchronous import may have no receipt. Once an operation is
         # observed, even a historical turn must have a verified outcome.
         status = outcomes.get(physical)
@@ -238,12 +255,21 @@ def _projection(policy, documents, empty, attempts):
             unavailable.add(doc)
     overlaps = _collisions(sessions, rejected | unavailable, empty_ids)
     related.update(overlaps & empty_ids)
+    # A rejected backfill part might be a duplicate of an otherwise complete
+    # sequence. A count alone cannot establish a safe selection.
+    unsafe_sessions = {
+        session
+        for session, entries in sessions.items()
+        if any(marked and doc in rejected for doc, _, marked in entries)
+    }
     for doc, label in labels.items():
         info = descriptors[fingerprint([bank, "physical", doc])]
         if doc in unavailable:
             info["withheld"] = True
             continue
         reason = None
+        if "turn_group" in info and info["native"][0] in unsafe_sessions:
+            reason = "excluded_copy"
         if doc in overlaps:
             reason = "ambiguous_backfill"
         if label.family != "hermes":
@@ -431,7 +457,7 @@ class Snapshot:
         self.mapping = {fingerprint([self.bank, "physical", d]): d for d in self.labels}
         self.meta = dict(
             info,
-            schema=1,
+            schema=2,
             bank=self.bank,
             policy=policy.sha256,
             complete=True,

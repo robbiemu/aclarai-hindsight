@@ -2,13 +2,13 @@
 
 This optional package provides two independent capabilities, reviewed relationships and screened incremental reads. An administrator installs and enables it separately. The optional Hindsight reader works without it. The offline client kit excludes this package.
 
-The coordinated 0.6.2 beta targets Hindsight API slim **1.3.1** with PostgreSQL. Use a disposable environment for evaluation. Never install a new dependency into a running service. Confirm authentication, grants, backup and recovery with the service owner first.
+The coordinated 0.6.3 beta targets Hindsight API slim **1.3.1** with PostgreSQL. Use a disposable environment for evaluation. Never install a new dependency into a running service. Confirm authentication, grants, backup and recovery with the service owner first.
 
-The 0.6.2 administrator package updates the pinned reader. Its routes, grants and schema are unchanged. The [event listener](https://github.com/robbiemu/aclarai/blob/main/components/SYNC.md#refresh-after-hindsight-finishes) runs in the client. Ordinary event-driven reads use Hindsight's built-in signed webhooks and require no administrator extension.
+The 0.6.3 administrator package updates the pinned reader. Routes and grant fields stay the same. The screened inventory uses schema 2. The [event listener](https://github.com/robbiemu/aclarai/blob/main/components/SYNC.md#refresh-after-hindsight-finishes) runs in the client. Ordinary event-driven reads use Hindsight's built-in signed webhooks and require no administrator extension.
 
 ## Reviewed relationships
 
-1. Install `aclarai-hindsight-server==0.6.2` in a fresh, isolated **server** environment using the approved server wheelhouse with the matching client, contracts and server dependencies. Keep the existing tenant authentication and operation validator. Define a thin subclass in the deployment's extension module. Replace the example tenant class and module paths with the existing authenticated implementation.
+1. Install `aclarai-hindsight-server==0.6.3` in a fresh, isolated **server** environment using the approved server wheelhouse with the matching client, contracts and server dependencies. Keep the existing tenant authentication and operation validator. Define a thin subclass in the deployment's extension module. Replace the example tenant class and module paths with the existing authenticated implementation.
 
    ```python
    from aclarai_hindsight_server import BankTables
@@ -31,7 +31,7 @@ See the [provider repository](https://github.com/robbiemu/aclarai-hindsight) for
 
 ## Screened reads
 
-A site can enable the read-only interface independently of the relationship extension. It adds no table or migration. Use matching 0.6.2 client and server packages against Hindsight API slim 1.3.1 and its native PostgreSQL backend. Keep the listener private. The following settings assume a dedicated endpoint in an isolated test deployment.
+A site can enable the read-only interface independently of the relationship extension. It adds no table or migration. Use matching 0.6.3 client and server packages against Hindsight API slim 1.3.1 and its native PostgreSQL backend. Keep the listener private. The following settings assume a dedicated endpoint in an isolated test deployment.
 
 ```text
 HINDSIGHT_API_MEMORIES_EXTENSION=aclarai_hindsight_server:ScreeningStore
@@ -72,3 +72,26 @@ The screening grant file is a JSON array. Each entry has exactly five keys. The 
 The two POST routes end in `screening_inventory` and `screened_facts` under `/ext/aclarai/v1/banks/{bank}`. The latter repeats the entire eligibility projection before selecting direct text. Both use read-only repeatable-read transactions. Parent documents and observations never supply prose. A rejected or incomplete selection cannot fall back to another API. Each pass is bounded to 80,000 direct facts, 80,000 empty parents, 160,000 observations and 1,000,000 attempts. Each direct fact must fit 12,000 serialized input bytes. A document can contain many such facts. All its parts must pass together. Cross-document observation support remains limited to 2–24 parents and 12,000 serialized input bytes. The server still limits selected text and context to 96 MiB. The response limit is 192 MiB. Allow for repeated complete scans when sizing the deployment.
 
 Verify these settings in isolation using the [disposable tests](https://github.com/robbiemu/aclarai-hindsight/blob/main/README.md#verification-for-contributors) before approving any rollout. If composing HTTP extensions, mount these exact paths before a wildcard bank route. Use separate grants and preserve lifecycle hooks. For rollback, stop the client passes, remove the screened grant and routes, and restore the previous store configuration. Preserve the private checkpoint for review.
+
+### Source grouping
+
+Omit `sources` to keep the existing policy fingerprint and get the defaults below. An explicit list replaces those defaults. Add it to the same policy object as `bank`, `projects` and `profiles`. The examples use arbitrary names.
+
+```json
+{
+  "sources": [
+    {"name":"dev-history","match":{"source":"codex:*","delivery":"import"},"completeness":"turn","synthesis":"document"},
+    {"name":"dev-live","match":{"source":"codex:*","delivery":"live"},"completeness":"turn","synthesis":"document"},
+    {"name":"assistant-live","match":{"source":"hermes:*","delivery":"live"},"completeness":"document","synthesis":"document"},
+    {"name":"assistant-history","match":{"source":"hermes:*","delivery":"backfill"},"completeness":"session","synthesis":"document"}
+  ]
+}
+```
+
+The reader verifies enrollment, native document identity, tags and parent metadata first. It derives delivery from the verified writer format. Use an exact source such as `codex:desk` or `hermes:system.desk`, or use the whole producer wildcard shown above. For Codex, an exact `workspace` can further narrow the match. Use 1–128 rules with unique names. Unmatched or overlapping rules exclude a record as `source_rule`. A rule cannot enroll a new writer or grant access. A new wire format needs a provenance validator.
+
+**Completeness** says when the reader may request any facts in a group. The bounded Hermes sender numbers parts across the session. For a verified Hermes importer that restarts numbering on every turn, explicitly use `turn` instead. The other three rows require the completeness scope shown. Incomplete numbering, invalid siblings, receipt failures and conflicting copies can hold the whole group. One restricted fact withholds its group during text screening.
+
+**Synthesis** defaults to one reading per physical document after copy resolution. For Codex or Hermes backfill, choose `turn` to combine the parts of one turn while retaining native citations. Existing per-document decisions and historical campaign matches take precedence. Comparisons entirely inside a joined turn need no second reading. A separate live native write uses document synthesis only.
+
+Changing a policy changes its fingerprint. Pin it in the server grant and client profile for a separately initialized handoff. Never edit a bound profile or discard a checkpoint to force a match. Existing profiles require no edits for the 0.6.3 defaults. Keep the matching reader and server together. The inventory wire schema is 2 and the enrollment file schema remains 1.

@@ -211,7 +211,7 @@ class ScreenedProvider:
             self.relationships[tuple(unit_ids)].append(marker)
             self.received[marker] = when
         items = list(self.units.values())
-        for ids, markers in sorted(self.relationships.items()):
+        for ids in sorted(self.relationships):
             # Structural marker only. work() resolves its original leaves.
             refs = tuple(self.units[i].ref for i in ids)
             key = fingerprint(ids)
@@ -232,6 +232,11 @@ class ScreenedProvider:
         if checkpoint is not None:
             check(checkpoint == self.coverage.state, "stale journal selection")
         self.coverage.verify(self.meta, self.selected)
+
+    def synthesis_groups(self, payloads, jobs, history):
+        from .turns import plan
+
+        return plan(self, payloads, jobs, history)
 
     def proof(self, items):
         """Derive campaign and replacement keys for a validated workflow payload."""

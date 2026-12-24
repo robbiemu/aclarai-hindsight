@@ -1,0 +1,95 @@
+"""Optional turn synthesis after validating and deduplicating physical sources."""
+
+from collections import defaultdict
+from dataclasses import replace
+
+from .native import check
+from .sources import fingerprint
+
+
+def plan(reader, payloads, jobs, history):
+    """Return direct and joint proofs, retaining the original evidence references.
+
+    A turn never absorbs a previous per-document decision, an imported
+    campaign request, or an existing joint decision within that turn.
+    """
+    actions = [(reader.proof(items), items) for items in payloads]
+    docs = reader.meta["documents"]
+    turns = defaultdict(list)
+    for proof, items in actions:
+        if proof.dependencies:
+            continue
+        doc = docs[proof.physical]
+        if doc.get("synthesis") == "turn":
+            turns[doc.get("turn_group", doc["group"])].append((proof, items))
+
+    if not turns:
+        return actions
+    previous = {row["key"] for row in history.values()}
+    equivalents = {row["equivalent"] for row in history.values()}
+
+    def retained(proof):
+        return (
+            proof.historical_id in jobs
+            or proof.key in previous
+            or proof.equivalent in equivalents
+        )
+
+    destinations = {}
+    joined = []
+    membership = {
+        proof.key: turn for turn, parts in turns.items() for proof, _ in parts
+    }
+    preserve = set()
+    for proof, _ in actions:
+        if proof.dependencies and retained(proof):
+            owners = {membership.get(k) for k in proof.dependencies}
+            if len(owners) == 1:
+                preserve.update(owners)
+    for turn, parts in turns.items():
+        if len(parts) == 1:
+            continue
+        key = fingerprint(["turn-synthesis-v1", turn])
+        if turn in preserve or any(retained(proof) for proof, _ in parts):
+            check(key not in previous, "changed turn history")
+            continue
+        parts.sort(key=lambda pair: docs[pair[0].physical]["part"])
+        proofs = [proof for proof, _ in parts]
+        check(len({p.turn for p in proofs}) == 1 and proofs[0].turn, "invalid turn")
+        payload = tuple(e for _, items in parts for e in items)
+        # A change of physical occurrence still needs confirmation even if
+        # the logical turn and all its statements are unchanged.
+        occurrence = fingerprint([p.physical for p in proofs])
+        parent = replace(
+            proofs[0],
+            key=key,
+            historical_id="",
+            family="codex_live"
+            if any(p.family == "codex_live" for p in proofs)
+            else proofs[0].family,
+            received=min(p.received for p in proofs),
+            physical=occurrence,
+            copies=(occurrence, *(k for p in proofs for k in p.copies)),
+            equivalent=fingerprint(["turn", [p.equivalent for p in proofs]]),
+            ambiguous=fingerprint(
+                ["turn", [p.ambiguous or p.equivalent for p in proofs]]
+            )
+            if any(p.ambiguous for p in proofs)
+            else "",
+        )
+        joined.append((parent, payload))
+        destinations.update((p.key, key) for p in proofs)
+
+    for proof, items in actions:
+        if proof.key in destinations:
+            continue
+        if proof.dependencies:
+            parents = tuple(
+                sorted({destinations.get(k, k) for k in proof.dependencies})
+            )
+            if len(parents) < 2:
+                # Already synthesized together. No independent joint evidence.
+                continue
+            proof = replace(proof, dependencies=parents)
+        joined.append((proof, items))
+    return joined

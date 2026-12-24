@@ -1,5 +1,11 @@
 # aclarai-hindsight-server changelog
 
+## 0.6.3 · Verify numbering by source
+
+- Verify bounded Hermes backfill across a session. Keep turn-based checks for Codex. Hold incomplete groups, ambiguous origins and conflicting copies before returning any evidence.
+- Match optional named rules against verified metadata. Choose completeness independently of document or turn synthesis.
+- Upgrade both sides of screened reads together. Existing enrollment files and physical citation IDs stay valid. The screened inventory now uses schema 2.
+
 ## 0.6.2 · Screen complete long documents
 
 - Allow multiple inference batches in one source. Keep individual fact size limits, whole-turn exclusions, copy checks, observation limits and aggregate resource bounds.
