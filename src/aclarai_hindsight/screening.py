@@ -195,6 +195,7 @@ def _projection(policy, documents, empty, attempts):
     denied_turns = defaultdict(set)
     rejected, unavailable, labels, descriptors = set(), set(), {}, {}
     empty_ids = set(empty)
+    session_docs = set()
     related = set()
     for doc in sorted(documents.keys() | empty_ids):
         current = documents.get(doc)
@@ -254,6 +255,7 @@ def _projection(policy, documents, empty, attempts):
                 )
             if rule.completeness == "session":
                 session_boundary(info, physical)
+                session_docs.add(doc)
         # A synchronous import may have no receipt. Once an operation is
         # observed, even a historical turn must have a verified outcome.
         status = outcomes.get(physical)
@@ -274,20 +276,26 @@ def _projection(policy, documents, empty, attempts):
     related.update(overlaps & empty_ids)
     # A rejected backfill part might be a duplicate of an otherwise complete
     # sequence. A count alone cannot establish a safe selection.
-    unsafe_sessions = {
-        session
-        for session, entries in sessions.items()
-        if any(marked and doc in rejected for doc, _, marked in entries)
-    }
+    unsafe_sessions = {}
+    for session, entries in sessions.items():
+        denied = {doc for doc, _, marked in entries if marked and doc in rejected}
+        if not denied:
+            continue
+        # A part without facts is not evidence of a duplicate. Count each
+        # affected sibling once and distinguish it from a physical alias.
+        blanks = denied & empty_ids
+        unsafe_sessions[session] = "empty_part" if blanks else "excluded_session_part"
+        if any(doc in session_docs for doc, _, _ in entries):
+            related.update(blanks)
     for doc, label in labels.items():
         info = descriptors[fingerprint([bank, "physical", doc])]
         if doc in unavailable:
             info["withheld"] = True
             continue
         reason = None
-        if "turn_group" in info and info["native"][0] in unsafe_sessions:
-            reason = "excluded_copy"
-        if doc in overlaps:
+        if doc in session_docs:
+            reason = unsafe_sessions.get(info["native"][0])
+        if reason is None and doc in overlaps:
             reason = "ambiguous_backfill"
         if label.family != "hermes":
             raw = "codex-" + sha(f"{label.turn}/{label.part}")

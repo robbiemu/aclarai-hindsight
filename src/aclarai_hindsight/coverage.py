@@ -34,6 +34,7 @@ REASONS = frozenset(
         "ambiguous_backfill",
         "empty_part",
         "excluded_copy",
+        "excluded_session_part",
         "incomplete_turn",
         "changed_origin",
         "missing_receipts",

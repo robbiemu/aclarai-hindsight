@@ -113,6 +113,11 @@ def test_denied_sibling_anywhere_keeps_all_backfill_text_private(case):
             extra["tags"].append("#private")
     assert not units(src)
     assert not src.reads
+    if case in ("empty", "excluded"):
+        meta = src.snapshot().meta
+        reason = "empty_part" if case == "empty" else "excluded_session_part"
+        assert meta["counts"]["blocked"] == {reason: 3}
+        assert meta["metrics"]["unlinked_empty_parents"] == 0
 
 
 def test_legacy_dispute_survives_move_to_session_numbering():
@@ -265,3 +270,17 @@ def test_reader_requires_matching_screened_protocol():
     meta = Source(*parts()).snapshot().meta
     with pytest.raises(Unverified):
         admit(dict(meta, schema=1), {})
+
+
+@pytest.mark.parametrize("indices", [(1, 1, 1, 1), (1, 2, 3, 3)])
+@pytest.mark.parametrize("empty", [True, False])
+def test_denied_sibling_reason_also_applies_inside_its_turn(indices, empty):
+    src = Source(*parts(indices))
+    if empty:
+        src.empty = [src.rows.pop()]
+    else:
+        src.rows[-1]["tags"].append("#private")
+    reason = "empty_part" if empty else "excluded_session_part"
+    meta = src.snapshot().meta
+    assert meta["counts"]["blocked"] == {reason: 3}
+    assert not units(src) and not src.reads
